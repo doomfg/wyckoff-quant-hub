@@ -1,0 +1,238 @@
+{
+  "date": "2026-12-29",
+  "data_date": "2026-12-29",
+  "generated_at": "2026-12-29 17:31:10",
+  "overall_status": "ok",
+  "overall_label": "中性",
+  "disturbance_tags": [
+    "季末跨季扰动"
+  ],
+  "summary": "DR007 1.36%（相对隔夜逆回购 +11bp）｜FR007−FDR007 +3bp｜GC007 1.52%｜中美10Y利差 -349bp。提示：季末跨季扰动，单日波动勿误判政策转向。",
+  "key": {
+    "omo_anchor": 1.25,
+    "dr001": 1.2487,
+    "dr007": 1.356,
+    "dr_dev_bp": 10.6,
+    "fr007": 1.39,
+    "fdr007": 1.36,
+    "r_dr_bp": 3.0,
+    "gc001": 1.59,
+    "gc007": 1.52,
+    "gc_dr_bp": 16.4,
+    "ncd_1y_proxy": 1.4013,
+    "m1_yoy": 4.2,
+    "m2_yoy": 7.1,
+    "cn10y": 1.5456,
+    "us10y": 5.04,
+    "cn_us_bp": -349.0
+  },
+  "tiers": [
+    {
+      "id": 1,
+      "name": "政策利率锚",
+      "status": "ok"
+    },
+    {
+      "id": 2,
+      "name": "央行投放",
+      "status": "ok"
+    },
+    {
+      "id": 3,
+      "name": "货币市场松紧",
+      "status": "ok"
+    },
+    {
+      "id": 4,
+      "name": "银行负债",
+      "status": "ok"
+    },
+    {
+      "id": 5,
+      "name": "财政与季节",
+      "status": "warn"
+    },
+    {
+      "id": 6,
+      "name": "实体信用传导",
+      "status": "ok"
+    }
+  ],
+  "indicators": [
+    {
+      "tier": "L1 政策利率",
+      "code": "OMO_RATE",
+      "name": "央行隔夜逆回购利率",
+      "value": "1.25%",
+      "detail": "隔夜 1.25% 1030亿",
+      "status": "ok",
+      "freq": "每交易日",
+      "source": "中国人民银行"
+    },
+    {
+      "tier": "L1 政策利率",
+      "code": "LPR",
+      "name": "LPR 1Y / 5Y",
+      "value": "3.00% / 3.50%",
+      "detail": "信贷利率定价锚",
+      "status": "ok",
+      "freq": "每月20日",
+      "source": "外汇交易中心"
+    },
+    {
+      "tier": "L1 政策利率",
+      "code": "RRR",
+      "name": "存款准备金率(大/中小)",
+      "value": "9.0% / 6.0%",
+      "detail": "生效 2025年05月15日",
+      "status": "ok",
+      "freq": "按调整",
+      "source": "中国人民银行"
+    },
+    {
+      "tier": "L2 央行投放",
+      "code": "OMO_AMT",
+      "name": "公开市场当日操作量",
+      "value": "1030 亿元",
+      "detail": "近5次累计 3525 亿",
+      "status": "ok",
+      "freq": "每交易日",
+      "source": "央行 (2026-12-29)"
+    },
+    {
+      "tier": "L2 央行投放",
+      "code": "CB_ASSETS",
+      "name": "央行总资产",
+      "value": "51.83 万亿",
+      "detail": "环比 +4486 亿",
+      "status": "ok",
+      "freq": "月度",
+      "source": "央行 (2026.11)"
+    },
+    {
+      "tier": "L3 货币市场",
+      "code": "DR001_007",
+      "name": "DR001 / DR007（银行间）",
+      "value": "1.25% / 1.36%",
+      "detail": "相对政策锚 +11bp",
+      "status": "ok",
+      "freq": "每交易日",
+      "source": "CFETS (2026-12-29)"
+    },
+    {
+      "tier": "L3 货币市场",
+      "code": "R_DR_SP",
+      "name": "FR007 − FDR007 分层利差",
+      "value": "+3 bp",
+      "detail": "FR007 1.39% vs FDR007 1.36%",
+      "status": "ok",
+      "freq": "每交易日",
+      "source": "CFETS (2026-12-29)"
+    },
+    {
+      "tier": "L3 货币市场",
+      "code": "GC001_007",
+      "name": "GC001 / GC007（交易所）",
+      "value": "1.59% / 1.52%",
+      "detail": "GC007−DR007 +16bp",
+      "status": "ok",
+      "freq": "每交易日",
+      "source": "上交所 (2026-12-29)"
+    },
+    {
+      "tier": "L3 货币市场",
+      "code": "SHIBOR",
+      "name": "Shibor O/N · 1W · 3M",
+      "value": "1.26% / 1.35% / 1.38%",
+      "detail": "银行无担保拆借报价",
+      "status": "ok",
+      "freq": "每交易日",
+      "source": "CFETS (2026-12-29)"
+    },
+    {
+      "tier": "L4 银行负债",
+      "code": "NCD_PROXY",
+      "name": "AAA商行债1Y [代理 NCD]",
+      "value": "1.40%",
+      "detail": "较DR007利差 +5bp",
+      "status": "ok",
+      "freq": "每交易日",
+      "source": "中债 (2026-12-28)"
+    },
+    {
+      "tier": "L4 银行负债",
+      "code": "RES_DEP",
+      "name": "其他存款性公司存款(准备金)",
+      "value": "22.32 万亿",
+      "detail": "环比 +251 亿",
+      "status": "ok",
+      "freq": "月度",
+      "source": "央行 (2026.11)"
+    },
+    {
+      "tier": "L5 财政季节",
+      "code": "GOV_DEP",
+      "name": "政府存款 / 发行货币",
+      "value": "7.56T / 15.58T",
+      "detail": "财政环比 +2536亿(增=抽水)",
+      "status": "warn",
+      "freq": "月度+日历",
+      "source": "央行 (2026.11)"
+    },
+    {
+      "tier": "L5 财政季节",
+      "code": "CAL_TAG",
+      "name": "日历技术扰动检测",
+      "value": "季末跨季扰动",
+      "detail": "税期(15-18日)/月末/季末防误判",
+      "status": "warn",
+      "freq": "每日",
+      "source": "自动日历"
+    },
+    {
+      "tier": "L6 信用传导",
+      "code": "M1_M2",
+      "name": "M1 / M2 同比（剪刀差）",
+      "value": "4.2% / 7.1%",
+      "detail": "M1−M2 = -2.9%",
+      "status": "ok",
+      "freq": "月度",
+      "source": "东财 (2026年11月份)"
+    },
+    {
+      "tier": "L6 信用传导",
+      "code": "LOAN",
+      "name": "新增人民币贷款(当月) / 居民中长贷(年内累计)",
+      "value": "713亿 / -1658亿",
+      "detail": "累计同比 -26.4% (202611)",
+      "status": "ok",
+      "freq": "月度",
+      "source": "央行/东财 (2026年11月份)"
+    },
+    {
+      "tier": "L6 跨境锚",
+      "code": "CN_US_10Y",
+      "name": "中债10Y / 中美10Y利差",
+      "value": "1.55% / -349bp",
+      "detail": "CN 10Y-2Y +43bp | US10Y 5.04%",
+      "status": "ok",
+      "freq": "每交易日",
+      "source": "东财 (2026-12-28)"
+    }
+  ],
+  "data_health": {
+    "pboc_omo": "ok",
+    "lpr": "ok",
+    "rrr": "ok",
+    "cb_balance": "ok",
+    "cfets_dr": "ok",
+    "cfets_shibor": "ok",
+    "repo_hist_cm": "ok",
+    "sse_gc": "ok",
+    "bond_aaa_1y": "ok",
+    "money_supply": "ok",
+    "new_loans": "ok",
+    "household_loan": "ok",
+    "cn_us_yield": "ok"
+  }
+}

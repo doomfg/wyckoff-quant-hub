@@ -36,13 +36,13 @@ select, input[type="search"] { background: var(--surface-2); color: var(--text);
 .pill-warn { color: #fde68a; border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.12); }
 .pill-muted { color: var(--muted); }
 
-.kpi-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
+.kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
 .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
 .kpi-card:hover { border-color: var(--accent); transform: translateY(-1px); }
 .kpi-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
 .kpi-date { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.kpi-main { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+.kpi-main { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
 .kpi-sub { font-size: 12px; color: var(--muted); }
 
 .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; }
@@ -88,6 +88,21 @@ tr:hover td { background: rgba(76, 141, 255, 0.05); }
 .badge-blue { background: rgba(76, 141, 255, 0.16); color: #93c5fd; border: 1px solid rgba(76, 141, 255, 0.35); }
 .badge-gray { background: rgba(142, 160, 189, 0.14); color: var(--muted); border: 1px solid rgba(142, 160, 189, 0.25); }
 
+.stage-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.stage-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: 12px; color: var(--text); }
+.stage-chip.st-ok { border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.08); }
+.stage-chip.st-warn { border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.1); }
+.stage-chip.st-alert { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.12); }
+.stage-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.stage-dot.st-ok { background: var(--ok); }
+.stage-dot.st-warn { background: var(--warn); }
+.stage-dot.st-alert { background: var(--bad); box-shadow: 0 0 6px rgba(239,68,68,0.6); }
+.stage-dot.st-na { background: var(--muted); }
+.proxy-tag { display: inline-block; padding: 1px 5px; margin-left: 4px; border-radius: 4px; font-size: 10px; font-weight: 600; background: rgba(76, 141, 255, 0.15); color: #93c5fd; border: 1px solid rgba(76, 141, 255, 0.3); vertical-align: middle; }
+.liq-ov-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.liq-ov-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.liq-ov-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 600; font-size: 13px; }
+
 .light-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 10px; }
 .light-item { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }
 .light-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
@@ -120,7 +135,12 @@ tr:hover td { background: rgba(76, 141, 255, 0.05); }
 .empty { color: var(--muted); font-size: 13px; padding: 14px 4px; }
 .footer { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
 
-@media (max-width: 900px) {
+@media (max-width: 1050px) {
+  .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+  .liq-ov-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 650px) {
   .kpi-strip, .grid-2 { grid-template-columns: 1fr; }
   .light-grid { grid-template-columns: repeat(2, 1fr); }
   .kv-list { grid-template-columns: 1fr; }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Compile structured JSON data from all 3 retained modules into docs/data/ for GitHub Pages."""
+"""Compile structured JSON data from all 4 retained modules into docs/data/ for GitHub Pages."""
 from __future__ import annotations
 
 import csv
@@ -44,7 +44,7 @@ def _read_jsonl(p: Path, limit: int = 200) -> list[dict[str, Any]]:
 
 
 def build() -> dict[str, Any]:
-    for sub in ("bottom", "watchlist", "wyckoff"):
+    for sub in ("bottom", "watchlist", "wyckoff", "liquidity"):
         d = DOCS_DATA / sub
         if d.exists():
             shutil.rmtree(d)
@@ -167,7 +167,30 @@ def build() -> dict[str, Any]:
             "recent_shadows": list(reversed(all_shadows[-80:])),
         }, fp, ensure_ascii=False)
 
-    all_dates = sorted(set(bm_dates) | set(wl_dates) | set(wy_dates), reverse=True)
+    # 4. US & China Liquidity Monitor
+    liq_dir = DATA_ROOT / "liquidity"
+    liq_dates: list[str] = []
+    liq_latest: dict[str, Any] | None = None
+    if liq_dir.exists():
+        for p in sorted(liq_dir.glob("20??-??-??.json")):
+            obj = _read_json(p)
+            if not obj or "date" not in obj:
+                continue
+            dt = obj["date"]
+            liq_dates.append(dt)
+            with open(DOCS_DATA / "liquidity" / f"{dt}.json", "w", encoding="utf-8") as fp:
+                json.dump(obj, fp, ensure_ascii=False)
+            liq_latest = obj
+        if liq_latest is None:
+            liq_latest = _read_json(liq_dir / "latest.json")
+    liq_dates = sorted(set(liq_dates), reverse=True)
+    us_hist = _read_json(liq_dir / "us_history.json") or []
+    cn_hist = _read_json(liq_dir / "cn_history.json") or []
+    liq_history = {"us": us_hist, "cn": cn_hist}
+    with open(DOCS_DATA / "liquidity_history.json", "w", encoding="utf-8") as fp:
+        json.dump(liq_history, fp, ensure_ascii=False)
+
+    all_dates = sorted(set(bm_dates) | set(wl_dates) | set(wy_dates) | set(liq_dates), reverse=True)
     market_status = load_status()
 
     manifest = {
@@ -179,11 +202,13 @@ def build() -> dict[str, Any]:
             "bottom": bm_dates,
             "watchlist": wl_dates,
             "wyckoff": wy_dates,
+            "liquidity": liq_dates,
         },
         "latest_dates": {
             "bottom": bm_dates[0] if bm_dates else None,
             "watchlist": wl_dates[0] if wl_dates else None,
             "wyckoff": wy_dates[0] if wy_dates else None,
+            "liquidity": liq_dates[0] if liq_dates else None,
         },
         "data_health": {
             "market_canonical_date": market_status.get("canonical_latest_date"),
@@ -194,6 +219,7 @@ def build() -> dict[str, Any]:
             "market_stale_details": market_status.get("stale_details", {}),
             "bottom_health": (bm_latest or {}).get("data_health", {}),
             "policy_alerts": (bm_latest or {}).get("policy_alerts", {}),
+            "liquidity_health": (liq_latest or {}).get("data_health", {}),
         },
     }
     with open(DOCS_DATA / "manifest.json", "w", encoding="utf-8") as fp:
@@ -211,13 +237,15 @@ def build() -> dict[str, Any]:
             "trades": trades_rev,
             "recent_shadows": list(reversed(all_shadows[-80:])),
         },
+        "liquidity": liq_latest,
+        "liquidity_history": liq_history,
     }
     with open(DOCS_DATA / "latest.json", "w", encoding="utf-8") as fp:
         json.dump(latest, fp, ensure_ascii=False)
 
     print(
         f"[build_site] built docs/data/ | dates: bottom={len(bm_dates)} "
-        f"watchlist={len(wl_dates)} wyckoff={len(wy_dates)} | latest={all_dates[0] if all_dates else '-'}"
+        f"watchlist={len(wl_dates)} wyckoff={len(wy_dates)} liquidity={len(liq_dates)} | latest={all_dates[0] if all_dates else '-'}"
     )
     return manifest
 

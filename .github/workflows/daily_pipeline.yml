@@ -51,7 +51,11 @@ jobs:
         continue-on-error: true
         run: python src/bottom_model/bottom_model_v2.py
 
-      - name: Build 3-in-1 GitHub Pages Workbench
+      - name: Run US & CN Liquidity Monitor
+        continue-on-error: true
+        run: python src/liquidity/run_daily.py
+
+      - name: Build 4-in-1 GitHub Pages Workbench
         run: python src/workbench/build_site.py
 
       - name: Commit and push updates

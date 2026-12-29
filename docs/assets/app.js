@@ -6,6 +6,8 @@
     bottom: null,
     watchlist: null,
     wyckoff: null,
+    liquidity: null,
+    liquidityHistory: { us: [], cn: [] },
     wyPool: 'all',
     charts: {},
   };
@@ -28,6 +30,20 @@
     return { cls: 'dot-off', color: '#ef4444', badge: 'badge-red' };
   }
 
+  function liqStatusMeta(st) {
+    if (st === 'ok') return { text: '正常', badge: 'badge-green', cls: 'st-ok' };
+    if (st === 'warn') return { text: '预警', badge: 'badge-yellow', cls: 'st-warn' };
+    if (st === 'alert') return { text: '警报', badge: 'badge-red', cls: 'st-alert' };
+    return { text: '待获取', badge: 'badge-gray', cls: 'st-na' };
+  }
+
+  function fmtLiqName(name) {
+    const raw = String(name ?? '');
+    const m = raw.match(/^(.*?)\s*\[(代理[^\]]*)\]$/);
+    if (!m) return esc(raw);
+    return `${esc(m[1])}<span class="proxy-tag">${esc(m[2])}</span>`;
+  }
+
   function zoneBadge(zone) {
     if (zone === '重仓区') return 'badge-green';
     if (zone === '买入区') return 'badge-blue';
@@ -48,22 +64,26 @@
     const failed = Number(h.market_failed_count || 0);
     const bmH = h.bottom_health || {};
     const pa = h.policy_alerts || {};
+    const liqH = h.liquidity_health || {};
     const bmWarn = Object.values(bmH).filter((v) => String(v).startsWith('err') || String(v).startsWith('fallback')).length;
     const polWarn = pa.needs_review ? 1 : 0;
+    const liqErrs = Object.keys(liqH.errors || {}).length;
+    const liqNote = liqH.us_total || liqH.cn_total ? ` | 流动性: US ${liqH.us_ok ?? 0}/${liqH.us_total ?? 0}, CN ${liqH.cn_ok ?? 0}/${liqH.cn_total ?? 0}` : '';
     const pill = $('healthPill');
-    if (stale === 0 && failed === 0 && bmWarn === 0 && polWarn === 0) {
+    if (stale === 0 && failed === 0 && bmWarn === 0 && polWarn === 0 && liqErrs === 0) {
       pill.className = 'pill pill-ok';
       pill.textContent = `数据健康 · 行情 ${h.market_canonical_date || '-'}`;
-    } else if (stale === 0 && failed === 0 && bmWarn === 0 && polWarn === 1) {
+      pill.title = `行情、底部、估值、中美流动性均正常${liqNote}`;
+    } else if (stale === 0 && failed === 0 && bmWarn === 0 && liqErrs === 0 && polWarn === 1) {
       pill.className = 'pill pill-warn';
       const expN = (pa.expiring_soon || []).length;
       pill.textContent = expN > 0 ? `政策库待复核 · ${expN}条临期` : `政策库超期未复核(${pa.review_age_days ?? '?'}天)`;
-      pill.title = `最近复核: ${pa.last_reviewed_at || '未知'} | 临期条目: ${expN}`;
+      pill.title = `最近复核: ${pa.last_reviewed_at || '未知'} | 临期条目: ${expN}${liqNote}`;
     } else {
       pill.className = 'pill pill-warn';
-      pill.textContent = `部分降级 · 滞后${stale} 失败${failed} 指标回退${bmWarn}`;
+      pill.textContent = `部分降级 · 滞后${stale} 失败${failed} 指标回退${bmWarn}${liqErrs ? ` 流动性异常${liqErrs}` : ''}`;
       const details = h.market_stale_details ? JSON.stringify(h.market_stale_details) : '';
-      pill.title = `滞后标的: ${details} | 底部模型状态: ${JSON.stringify(bmH)} | 政策库: ${JSON.stringify(pa)}`;
+      pill.title = `滞后标的: ${details} | 底部模型状态: ${JSON.stringify(bmH)} | 政策库: ${JSON.stringify(pa)}${liqNote}`;
     }
     $('footerMeta').textContent = `最近构建：${state.manifest?.generated_at || '-'} (Asia/Shanghai) · 行情最新日：${h.market_canonical_date || '-'}`;
   }
@@ -93,6 +113,21 @@
       $('kpiWlDate').textContent = wl.date;
       $('kpiWlMain').innerHTML = `${wl.in_buy_or_heavy ?? 0} <span class="small muted">买入/重仓</span>`;
       $('kpiWlSub').textContent = top ? `最近买点：${top.name} (${top.dist_to_buy_pct >= 0 ? '+' : ''}${top.dist_to_buy_pct}%)` : '暂无数据';
+    }
+
+    const liq = state.liquidity;
+    if (liq && (liq.us || liq.cn)) {
+      const us = liq.us || {};
+      const cn = liq.cn || {};
+      const usK = us.key || {};
+      const cnK = cn.key || {};
+      const usM = liqStatusMeta(us.overall_status);
+      const cnM = liqStatusMeta(cn.overall_status);
+      $('kpiLiqDate').textContent = liq.date || '-';
+      $('kpiLiqMain').innerHTML = `<span class="badge ${usM.badge}" style="font-size:13px;padding:3px 8px">美:${esc(usM.text)}</span> <span class="badge ${cnM.badge}" style="font-size:13px;padding:3px 8px">中:${esc(cn.overall_label || cnM.text)}</span>`;
+      const usTxt = usK.sofr_iorb_bp != null ? `SOFR-IORB ${usK.sofr_iorb_bp >= 0 ? '+' : ''}${fmt(usK.sofr_iorb_bp, 0)}bp` : `NetLiq ${fmt(usK.net_liq_t)}T`;
+      const cnTxt = cnK.dr007 != null ? `DR007 ${fmt(cnK.dr007)}%` : '-';
+      $('kpiLiqSub').textContent = `${usTxt} · ${cnTxt}`;
     }
   }
 
@@ -220,6 +255,39 @@
 
     const wlItems = (state.watchlist?.items || []).slice(0, 6);
     $('ovWlTop').innerHTML = renderWlTableHtml(wlItems);
+
+    const liq = state.liquidity;
+    if (liq && (liq.us || liq.cn)) {
+      const us = liq.us || {};
+      const cn = liq.cn || {};
+      const usM = liqStatusMeta(us.overall_status);
+      const cnM = liqStatusMeta(cn.overall_status);
+      const distHtml = (cn.disturbance_tags || []).map((t) => `<span class="badge badge-yellow" style="margin-left:4px">${esc(t)}</span>`).join('');
+      const usStages = (us.stages || []).map((s) => {
+        const m = liqStatusMeta(s.status);
+        return `<span class="stage-chip ${m.cls}"><span class="stage-dot ${m.cls}"></span>${esc(s.name)}</span>`;
+      }).join('');
+      const cnTiers = (cn.tiers || []).map((s) => {
+        const m = liqStatusMeta(s.status);
+        return `<span class="stage-chip ${m.cls}"><span class="stage-dot ${m.cls}"></span>L${s.id} ${esc(s.name)}</span>`;
+      }).join('');
+      $('ovLiqSummary').innerHTML = `
+        <div class="liq-ov-grid">
+          <div class="liq-ov-box">
+            <div class="liq-ov-title"><span>美国流动性（数据 ${esc(us.data_date || '-')}）</span><span class="badge ${usM.badge}">${esc(us.overall_label || usM.text)}</span></div>
+            <div class="stage-strip">${usStages}</div>
+            <div class="small muted">${esc(us.summary || '-')}</div>
+          </div>
+          <div class="liq-ov-box">
+            <div class="liq-ov-title"><span>中国流动性（数据 ${esc(cn.data_date || '-')}）</span><span><span class="badge ${cnM.badge}">${esc(cn.overall_label || cnM.text)}</span>${distHtml}</span></div>
+            <div class="stage-strip">${cnTiers}</div>
+            <div class="small muted">${esc(cn.summary || '-')}</div>
+          </div>
+        </div>
+      `;
+    } else {
+      $('ovLiqSummary').innerHTML = `<div class="empty">中美流动性数据暂未生成。</div>`;
+    }
   }
 
   function poolBadge(tag) {
@@ -436,6 +504,205 @@
     $('wlTableWrap').innerHTML = renderWlTableHtml(items);
   }
 
+  function renderUsLiqChart() {
+    const hist = state.liquidityHistory?.us || [];
+    if (!hist.length || typeof Chart === 'undefined') return;
+    destroyChart('usLiq');
+    const ctx = $('chartUsLiq');
+    if (!ctx) return;
+    state.charts.usLiq = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: hist.map((x) => x.date.slice(5)),
+        datasets: [
+          {
+            label: 'Fed净流动性(万亿$)',
+            data: hist.map((x) => x.net_liq_t),
+            borderColor: '#4c8dff',
+            backgroundColor: 'rgba(76,141,255,0.1)',
+            fill: false,
+            tension: 0.2,
+            yAxisID: 'y',
+            pointRadius: 1,
+          },
+          {
+            label: 'SOFR−IORB (bp)',
+            data: hist.map((x) => x.sofr_iorb_bp),
+            borderColor: '#f59e0b',
+            backgroundColor: 'transparent',
+            tension: 0.2,
+            yAxisID: 'y1',
+            pointRadius: 1,
+          },
+          {
+            label: 'HY OAS (%)',
+            data: hist.map((x) => x.hy_oas),
+            borderColor: '#ef4444',
+            backgroundColor: 'transparent',
+            borderDash: [4, 3],
+            tension: 0.2,
+            yAxisID: 'y1',
+            pointRadius: 1,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { color: '#8ea0bd', font: { size: 10 }, maxTicksLimit: 10 }, grid: { color: 'rgba(35,48,74,0.4)' } },
+          y: { ticks: { color: '#93c5fd', font: { size: 11 } }, grid: { color: 'rgba(35,48,74,0.4)' }, title: { display: true, text: '万亿$', color: '#93c5fd', font: { size: 10 } } },
+          y1: { position: 'right', ticks: { color: '#fcd34d', font: { size: 11 } }, grid: { drawOnChartArea: false }, title: { display: true, text: 'bp / %', color: '#fcd34d', font: { size: 10 } } },
+        },
+      },
+    });
+  }
+
+  function renderCnLiqChart() {
+    const hist = state.liquidityHistory?.cn || [];
+    if (!hist.length || typeof Chart === 'undefined') return;
+    destroyChart('cnLiq');
+    const ctx = $('chartCnLiq');
+    if (!ctx) return;
+    state.charts.cnLiq = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: hist.map((x) => x.date.slice(5)),
+        datasets: [
+          {
+            label: 'FDR007 (%)',
+            data: hist.map((x) => x.fdr007),
+            borderColor: '#22c55e',
+            tension: 0.2,
+            yAxisID: 'y',
+            pointRadius: 1,
+          },
+          {
+            label: 'FR007 (%)',
+            data: hist.map((x) => x.fr007),
+            borderColor: '#4c8dff',
+            tension: 0.2,
+            yAxisID: 'y',
+            pointRadius: 1,
+          },
+          {
+            label: 'GC007 (%)',
+            data: hist.map((x) => x.gc007),
+            borderColor: '#a855f7',
+            borderDash: [3, 3],
+            tension: 0.2,
+            yAxisID: 'y',
+            pointRadius: 1,
+          },
+          {
+            label: 'FR007−FDR007 (bp)',
+            data: hist.map((x) => x.r_dr_bp),
+            borderColor: '#f59e0b',
+            backgroundColor: 'rgba(245,158,11,0.12)',
+            fill: true,
+            tension: 0.2,
+            yAxisID: 'y1',
+            pointRadius: 1,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { color: '#8ea0bd', font: { size: 10 }, maxTicksLimit: 10 }, grid: { color: 'rgba(35,48,74,0.4)' } },
+          y: { ticks: { color: '#86efac', font: { size: 11 } }, grid: { color: 'rgba(35,48,74,0.4)' }, title: { display: true, text: '%', color: '#86efac', font: { size: 10 } } },
+          y1: { position: 'right', ticks: { color: '#fcd34d', font: { size: 11 } }, grid: { drawOnChartArea: false }, title: { display: true, text: 'bp', color: '#fcd34d', font: { size: 10 } } },
+        },
+      },
+    });
+  }
+
+  function renderLiquidity() {
+    renderUsLiqChart();
+    renderCnLiqChart();
+    const liq = state.liquidity;
+    if (!liq || (!liq.us && !liq.cn)) {
+      $('liqUsHeader').innerHTML = `<div class="empty">暂无美国流动性数据。</div>`;
+      $('liqCnHeader').innerHTML = `<div class="empty">暂无中国流动性数据。</div>`;
+      $('liqUsTable').innerHTML = '';
+      $('liqCnTable').innerHTML = '';
+      return;
+    }
+
+    const us = liq.us || {};
+    const usM = liqStatusMeta(us.overall_status);
+    $('liqUsMeta').textContent = `数据日 ${us.data_date || '-'}`;
+    const usStages = (us.stages || []).map((s) => {
+      const m = liqStatusMeta(s.status);
+      return `<span class="stage-chip ${m.cls}"><span class="stage-dot ${m.cls}"></span>${s.id}. ${esc(s.name)} · ${esc(m.text)}</span>`;
+    }).join('');
+    $('liqUsHeader').innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+        <span class="badge ${usM.badge}" style="font-size:13px;padding:4px 12px">${esc(us.overall_label || usM.text)}</span>
+        <span class="small muted">Fed 净流动性 ${fmt(us.key?.net_liq_t, 3)}T · VIX ${fmt(us.key?.vix, 1)} · 美债10Y ${fmt(us.key?.us10y)}%</span>
+      </div>
+      <div class="stage-strip">${usStages}</div>
+      <div class="callout">${esc(us.summary || '')}</div>
+    `;
+
+    const usRows = us.indicators || [];
+    $('liqUsTable').innerHTML = usRows.length
+      ? `<table><thead><tr><th>环节</th><th>指标</th><th class="num">最新值</th><th class="num">变动/参照</th><th>状态</th><th>动态阈值说明</th><th>数据日 / 来源</th></tr></thead><tbody>` +
+        usRows.map((r) => {
+          const m = liqStatusMeta(r.status);
+          return `<tr>
+            <td class="small muted">S${r.stage}</td>
+            <td><strong>${fmtLiqName(r.name)}</strong></td>
+            <td class="num"><strong>${esc(r.value)}</strong></td>
+            <td class="num small muted">${esc(r.change)}</td>
+            <td><span class="badge ${m.badge}">${esc(m.text)}</span></td>
+            <td class="small muted">${esc(r.threshold)}</td>
+            <td class="small muted">${esc(r.date)} · ${esc(r.source)}</td>
+          </tr>`;
+        }).join('') + `</tbody></table>`
+      : `<div class="empty">无美国指标数据。</div>`;
+
+    const cn = liq.cn || {};
+    const cnM = liqStatusMeta(cn.overall_status);
+    $('liqCnMeta').textContent = `数据日 ${cn.data_date || '-'}`;
+    const distHtml = (cn.disturbance_tags || []).map((t) => `<span class="badge badge-yellow">${esc(t)}</span>`).join(' ');
+    const cnTiers = (cn.tiers || []).map((s) => {
+      const m = liqStatusMeta(s.status);
+      return `<span class="stage-chip ${m.cls}"><span class="stage-dot ${m.cls}"></span>L${s.id} ${esc(s.name)}</span>`;
+    }).join('');
+    $('liqCnHeader').innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+        <span class="badge ${cnM.badge}" style="font-size:13px;padding:4px 12px">${esc(cn.overall_label || cnM.text)}</span>
+        ${distHtml}
+        <span class="small muted">DR007 ${fmt(cn.key?.dr007)}% · R−DR ${cn.key?.r_dr_bp != null ? `${cn.key.r_dr_bp >= 0 ? '+' : ''}${fmt(cn.key.r_dr_bp, 0)}bp` : '-'} · 中美10Y ${cn.key?.cn_us_bp != null ? `${fmt(cn.key.cn_us_bp, 0)}bp` : '-'}</span>
+      </div>
+      <div class="stage-strip">${cnTiers}</div>
+      <div class="callout ${cn.disturbance_tags?.length ? 'callout-warn' : ''}">${esc(cn.summary || '')}</div>
+    `;
+
+    const cnRows = cn.indicators || [];
+    $('liqCnTable').innerHTML = cnRows.length
+      ? `<table><thead><tr><th>层级</th><th>指标</th><th class="num">最新值</th><th>说明/利差</th><th>状态</th><th>频率</th><th>来源</th></tr></thead><tbody>` +
+        cnRows.map((r) => {
+          const m = liqStatusMeta(r.status);
+          return `<tr>
+            <td class="small muted">${esc(r.tier)}</td>
+            <td><strong>${fmtLiqName(r.name)}</strong></td>
+            <td class="num"><strong>${esc(r.value)}</strong></td>
+            <td class="small muted">${esc(r.detail)}</td>
+            <td><span class="badge ${m.badge}">${esc(m.text)}</span></td>
+            <td class="small muted">${esc(r.freq)}</td>
+            <td class="small muted">${esc(r.source)}</td>
+          </tr>`;
+        }).join('') + `</tbody></table>`
+      : `<div class="empty">无中国指标数据。</div>`;
+  }
+
   function renderAll() {
     renderHealth();
     renderKpis();
@@ -443,6 +710,7 @@
     renderWyckoff();
     renderBottom();
     renderWatchlist();
+    renderLiquidity();
   }
 
   function switchTab(tab) {
@@ -455,9 +723,10 @@
   async function loadDate(dt) {
     const d = state.manifest.dates;
     const tasks = [];
-    if (d.bottom.includes(dt)) tasks.push(fetchJson(`data/bottom/${dt}.json`).then((x) => (state.bottom = x)));
-    if (d.watchlist.includes(dt)) tasks.push(fetchJson(`data/watchlist/${dt}.json`).then((x) => (state.watchlist = x)));
-    if (d.wyckoff.includes(dt)) tasks.push(fetchJson(`data/wyckoff/${dt}.json`).then((x) => (state.wyckoff = x)));
+    if (d.bottom?.includes(dt)) tasks.push(fetchJson(`data/bottom/${dt}.json`).then((x) => (state.bottom = x)));
+    if (d.watchlist?.includes(dt)) tasks.push(fetchJson(`data/watchlist/${dt}.json`).then((x) => (state.watchlist = x)));
+    if (d.wyckoff?.includes(dt)) tasks.push(fetchJson(`data/wyckoff/${dt}.json`).then((x) => (state.wyckoff = x)));
+    if (d.liquidity?.includes(dt)) tasks.push(fetchJson(`data/liquidity/${dt}.json`).then((x) => (state.liquidity = x)));
     await Promise.allSettled(tasks);
     renderAll();
   }
@@ -480,6 +749,8 @@
       state.watchlist = latest.watchlist;
       state.wyckoff = latest.wyckoff;
       state.wyckoffNav = latest.wyckoff_nav;
+      state.liquidity = latest.liquidity || null;
+      state.liquidityHistory = latest.liquidity_history || { us: [], cn: [] };
 
       const sel = $('dateSelect');
       sel.innerHTML = (state.manifest.dates.all || []).map((dt) => `<option value="${dt}">${dt}</option>`).join('');

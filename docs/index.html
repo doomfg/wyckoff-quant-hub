@@ -15,7 +15,7 @@
         <div class="brand-mark">WQ</div>
         <div>
           <h1>威科夫投研工作台</h1>
-          <p class="subtitle">威科夫模型 · 市场底部五维 · 高分红科技股估值</p>
+          <p class="subtitle">威科夫模型 · 市场底部五维 · 高分红科技股估值 · 中美流动性</p>
         </div>
       </div>
       <div class="controls">
@@ -52,6 +52,14 @@
         <div class="kpi-main" id="kpiWlMain">-</div>
         <div class="kpi-sub" id="kpiWlSub">-</div>
       </article>
+      <article class="kpi-card" data-jump="liquidity">
+        <div class="kpi-head">
+          <span class="kpi-label">中美流动性监控</span>
+          <span class="kpi-date" id="kpiLiqDate">-</span>
+        </div>
+        <div class="kpi-main" id="kpiLiqMain">-</div>
+        <div class="kpi-sub" id="kpiLiqSub">-</div>
+      </article>
     </section>
 
     <nav class="tabs" role="tablist">
@@ -59,6 +67,7 @@
       <button class="tab" data-tab="wyckoff">威科夫 &amp; 模拟盘</button>
       <button class="tab" data-tab="bottom">市场底部五维</button>
       <button class="tab" data-tab="watchlist">高分红科技股估值</button>
+      <button class="tab" data-tab="liquidity">中美流动性</button>
     </nav>
 
     <main id="content">
@@ -95,6 +104,13 @@
             </div>
             <div id="ovBmLights"></div>
           </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>中美流动性快报</h2>
+            <button class="link-btn" data-jump="liquidity">查看详情 →</button>
+          </div>
+          <div id="ovLiqSummary"></div>
         </div>
         <div class="card">
           <div class="card-head">
@@ -221,11 +237,61 @@
           <div class="table-wrap" id="wlTableWrap"></div>
         </div>
       </section>
+
+      <!-- US & CN Liquidity -->
+      <section class="panel" id="panel-liquidity">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>美国流动性五段传导链</h2>
+              <span class="muted small" id="liqUsMeta">-</span>
+            </div>
+            <div id="liqUsHeader"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>中国流动性 6 层级监控</h2>
+              <span class="muted small" id="liqCnMeta">-</span>
+            </div>
+            <div id="liqCnHeader"></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>Fed 净流动性 vs SOFR−IORB / HY OAS</h2>
+              <span class="muted small">近 180 交易日</span>
+            </div>
+            <div class="chart-box chart-tall"><canvas id="chartUsLiq"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>FDR007 / FR007 / GC007 vs 分层利差</h2>
+              <span class="muted small">近 180 交易日</span>
+            </div>
+            <div class="chart-box chart-tall"><canvas id="chartCnLiq"></canvas></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>美国流动性与信用风险明细表</h2>
+            <span class="muted small">FRED IPv4 · 财政部 DTS 日频 TGA · NY Fed Markets API · 标注[代理]为免费替补指标</span>
+          </div>
+          <div class="table-wrap" id="liqUsTable"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>中国流动性 6 层级明细表</h2>
+            <span class="muted small">央行 OMO/LPR/RRR · 外汇交易中心 CFETS · 上交所 · 中债 · 东财</span>
+          </div>
+          <div class="table-wrap" id="liqCnTable"></div>
+        </div>
+      </section>
     </main>
 
     <footer class="footer">
       <div id="footerMeta">数据更新于 -</div>
-      <div>数据源：中证指数 / 东方财富 / 腾讯行情 / 国家统计局 / 央行公开数据 · 仅作量化研究与技术参考，不构成投资建议</div>
+      <div>数据源：中证指数 / 东方财富 / 腾讯行情 / 央行 / CFETS / FRED / 美国财政部 / NY Fed · 仅作量化研究与技术参考，不构成投资建议</div>
     </footer>
   </div>
 </body>
