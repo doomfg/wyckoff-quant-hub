@@ -1,0 +1,98 @@
+[
+  {
+    "file": "book_compendium.epub",
+    "title": "威科夫理论大全集（理查德·D·威科夫）",
+    "mode": "epub_spine",
+    "units": 77,
+    "total_chars": 282357,
+    "cjk_chars": 238721,
+    "avg_cjk_per_unit": 3100.3,
+    "image_refs": 46,
+    "output_md": "research/books_text/book_compendium.md",
+    "preview": "# 威科夫理论大全集（理查德·D·威科夫） --- <!-- SECTION 1: text00000.html --> Contents 目录 作者的话 序言一 序言二 第一篇 盘口解读技术 第一章 引言 第二章 初步建议 第三章 股票列表分析 第四章 止损订单、交易规则 第五章 成交量段真重要性 第六章 市场技术 第七章 沉闷的市场和他们的机会 第八章 把图表作为向导和指标 第九章 日内交易和长期持有 第十章 例证与建议 第十一章 有待克服的障碍——可能的利润 第十二章 "
+  },
+  {
+    "file": "book_qinzhuang.epub",
+    "title": "擒庄秘籍——威科夫股票技术分析方法导论",
+    "mode": "epub_spine",
+    "units": 66,
+    "total_chars": 193406,
+    "cjk_chars": 152950,
+    "avg_cjk_per_unit": 2317.4,
+    "image_refs": 213,
+    "output_md": "research/books_text/book_qinzhuang.md",
+    "preview": "# 擒庄秘籍——威科夫股票技术分析方法导论 --- <!-- SECTION 1: text00000.html --> Contents 目录 总 序 第一章 前 言 第二章 供求基本法则 第三章 通过市场自身的行为判断市场 第四章 趋势图的形态 第五章 买入波浪和卖出波浪 第六章 图形记录 第七章 运用日垂直图来判定市场的走势——纽约时报50均值 第八章 强势和弱势组合趋势图的比较 第九章 如何指挥一场战役——单个图表研究Ⅰ 第十章 如何识别交易者的操作意图——单个图表研"
+  },
+  {
+    "file": "book_meng_2016.epub",
+    "title": "威科夫操盘法（孟洪涛 2016）",
+    "mode": "epub_spine",
+    "units": 12,
+    "total_chars": 111794,
+    "cjk_chars": 87959,
+    "avg_cjk_per_unit": 7329.9,
+    "image_refs": 163,
+    "output_md": "research/books_text/book_meng_2016.md",
+    "preview": "# 威科夫操盘法（孟洪涛 2016） --- <!-- SECTION 1: cover1.html --> Cover [IMAGE: Image00162.jpg] --- <!-- SECTION 2: text00000.html --> 书名页 ## 威科夫操盘法 华尔街大师成功驾驭市场超过95年的秘技 ［美］孟洪涛（Edward Meng） 著 [IMAGE: Image00000.jpg] --- <!-- SECTION 3: text00001.html -"
+  },
+  {
+    "file": "book_livermore.epub",
+    "title": "利弗莫尔的股票交易方法（威科夫独家专访）",
+    "mode": "epub_spine",
+    "units": 47,
+    "total_chars": 30233,
+    "cjk_chars": 24273,
+    "avg_cjk_per_unit": 516.4,
+    "image_refs": 0,
+    "output_md": "research/books_text/book_livermore.md",
+    "preview": "# 利弗莫尔的股票交易方法（威科夫独家专访） --- <!-- SECTION 1: titlepage.xhtml --> Cover --- <!-- SECTION 2: part0000.html --> Contents 目录 利弗莫尔的股票交易方法：量价分析创始人威科夫独家专访股票作手利弗莫尔 杰西·利弗莫尔简介 作者简介 译者简介 序言 第1章 认识市场中最伟大的交易员 深藏不露的操盘手 泰坦尼克级别的操盘手 利弗莫尔同意接受采访 需要吸取的一个教训 避开弱势产"
+  },
+  {
+    "file": "book_meng_new.pdf",
+    "title": "新威科夫操盘法（孟洪涛）",
+    "mode": "pdf_text",
+    "units": 290,
+    "total_chars": 157949,
+    "cjk_chars": 123730,
+    "avg_cjk_per_unit": 426.7,
+    "image_refs": 154,
+    "output_md": "research/books_text/book_meng_new.md",
+    "preview": "# 新威科夫操盘法（孟洪涛） ## Page 1 [IMAGES: 2] 新威科夫操盘法 ［美］ 孟洪涛（Edward Meng） 著 揭秘对冲基金不愿公开的交易策略 山西出版传媒集团 ## Page 2 ## Page 3 前言 1 前 言 我们如何才能够从股票市场中赚到钱 无论是新股民还是在交易市场中徘徊已久的人，都会时不时向自己或者 别人提起这个问题。人们认为赚钱的生意都差不多，股票市场也不例外。特 别是股票市场还有一个好处，不用像其他生意一样去跟各种各样喜欢或不喜 欢"
+  },
+  {
+    "file": "book_studies_tape.pdf",
+    "title": "理查德·D·威科夫操盘术",
+    "mode": "pdf_rapidocr",
+    "units": 242,
+    "total_chars": 136007,
+    "cjk_chars": 108073,
+    "avg_cjk_per_unit": 446.6,
+    "image_refs": 242,
+    "output_md": "research/books_text/book_studies_tape.md",
+    "preview": "理查德·D.威科夫操盘术 益都是正的，那就行了。 这也是盯盘解读者的目标一平均利润。经过一个月的操作，他赚4000美元亏 3000美元，最后算下来利润是1000美元。如果他平均每个月都能赚那么多，那么他只需 要将原来交易的100股增加到200股、300股、500股甚至更多，经过一年的操作，交易利 润是非常可观的。 提到这个问题时资本的规模和大小都是次要的，问题的关键在于：你能否在各种情 况的市场中进行交易，并且做到平均收益能覆盖掉损失、佣金等？ 如果你做到了这一点，那么你已经"
+  },
+  {
+    "file": "book_intraday.pdf",
+    "title": "威科夫股票日内交易的秘密",
+    "mode": "pdf_rapidocr",
+    "units": 195,
+    "total_chars": 148573,
+    "cjk_chars": 103792,
+    "avg_cjk_per_unit": 532.3,
+    "image_refs": 194,
+    "output_md": "research/books_text/book_intraday.md",
+    "preview": "第一章盘口解读入门 要想回答这个问题，最好的方式是从考虑什么不是盘口 解读开始。 盘口解读不仅仅是盯着盘口进而判断价格接下来将怎么 运动。 盘口解读不是阅读新闻，然后据此买卖股票。 盘口解读不是简单根据传闻或者他人的意见，以及任何 消息进行买卖。 盘口解读不是因为股价看起来强势而买人，也不是因为 股价看起来弱势而卖出。 盘口解读不是基于图形指标或者其他机械策略进行操作。 盘口解读与买在低点，卖在高点的说法也不同。 盘口解读也不是毫无章法和冲动行事者的典型做法。 站在资深交易者"
+  },
+  {
+    "file": "book_china_practice.pdf",
+    "title": "威科夫操盘理论在中国股市的实战",
+    "mode": "pdf_rapidocr",
+    "units": 259,
+    "total_chars": 158226,
+    "cjk_chars": 98579,
+    "avg_cjk_per_unit": 380.6,
+    "image_refs": 264,
+    "output_md": "research/books_text/book_china_practice.md",
+    "preview": "威科夫操盘理论在中国股市的实战 所以其一上市即受到了众多投资者的竞相买人。 然而很多人却忽略了，中国石油是一只股本高达1830万股的超级大盘 股，可以说是A股市场上的杠杆，这样一只超级大盘股，供求关系上怎么会 出现供小于求的情况呢？随着中国石油的上市，股价即出现了一路下跌，因 为承销商在借机大举抛售股票。从其月K线图上可以清楚地看到，中国石油 自上市以来一直处于明显的震荡下跌趋势，到了2017年，股价仅仅每股8.6 元左右，与上市初的48.60元相差了近6倍的跌幅。可以说，只"
+  }
+]

@@ -1,0 +1,103 @@
+{
+  "generated_at": "2026-12-29 16:10:39",
+  "adjust": "hfq",
+  "source": "ak.stock_zh_a_hist_tx (adjust='hfq'), bj fallback sina",
+  "columns": [
+    "date",
+    "open",
+    "close",
+    "high",
+    "low",
+    "vol",
+    "turnover",
+    "amount"
+  ],
+  "hs300_count": 300,
+  "pool45_count": 45,
+  "union_count": 336,
+  "overlap_count": 9,
+  "succeeded": 336,
+  "failed_count": 0,
+  "failed": [],
+  "status_counts": {
+    "cached": 335,
+    "fetched_hfq": 1
+  },
+  "median_rows": 2819,
+  "min_rows": 68,
+  "max_rows": 2913,
+  "earliest_first_date": "2015-01-05",
+  "latest_last_date": "2026-12-28",
+  "non_positive_price_count": 0,
+  "distortion_gt3_extreme_days_count": 1,
+  "distorted_samples": [
+    {
+      "code": "sh601377",
+      "name": "兴业证券",
+      "rows": 2895,
+      "first": "2015-01-05",
+      "last": "2026-12-28",
+      "min_low": 6.8,
+      "extreme_days": 5,
+      "recent_median_vwap": 5.16
+    }
+  ],
+  "board_recent_vwap_check": {
+    "创业板": {
+      "count": 47,
+      "min": 8.92,
+      "median": 56.89,
+      "max": 417.63
+    },
+    "北交所": {
+      "count": 1,
+      "min": 94.4,
+      "median": 94.4,
+      "max": 94.4
+    },
+    "沪市主板": {
+      "count": 162,
+      "min": 1.17,
+      "median": 17.59,
+      "max": 1517.63
+    },
+    "深市主板": {
+      "count": 88,
+      "min": 4.27,
+      "median": 26.53,
+      "max": 543.51
+    },
+    "科创板": {
+      "count": 38,
+      "min": 3.72,
+      "median": 119.38,
+      "max": 983.25
+    }
+  },
+  "short_lt250": [
+    {
+      "code": "bj920298",
+      "name": "腾信精密",
+      "rows": 68,
+      "first": "2026-09-16"
+    },
+    {
+      "code": "sh688836",
+      "name": "宇树科技-W",
+      "rows": 88,
+      "first": "2026-08-19"
+    },
+    {
+      "code": "sz001248",
+      "name": "华润新能源",
+      "rows": 122,
+      "first": "2026-07-02"
+    },
+    {
+      "code": "sz001399",
+      "name": "惠科股份",
+      "rows": 126,
+      "first": "2026-06-26"
+    }
+  ]
+}
