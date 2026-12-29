@@ -1,0 +1,24 @@
+# Raw copyrighted books (local research only)
+research/books_raw/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Archives & local secrets
+*.tar.gz
+*.zip
+.env
+.env.*
+*.token
+*.key
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+*.swp

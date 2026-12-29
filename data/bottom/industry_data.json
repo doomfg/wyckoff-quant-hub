@@ -1,0 +1,13 @@
+{
+  "month": "202611",
+  "revenue_cum_yoy": 6.6,
+  "inventory_finished_yoy": 13.0,
+  "inventory_finished_yi": 77100.0,
+  "revenue_cum_yi": 1312700.0,
+  "title": "2026年1—11月份全国规模以上工业企业利润增长14.8%",
+  "source": "国家统计局《全国规模以上工业企业利润》新闻稿",
+  "url": "https://www.stats.gov.cn/sj/zxfb/202612/t20261227_1966160.html",
+  "fetched_at": "2026-12-28 09:02:56",
+  "note": "统计口径：规模以上工业企业（年主营业务收入2000万元及以上）",
+  "status": "ok"
+}

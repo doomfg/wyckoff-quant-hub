@@ -1,0 +1,1 @@
+{"date": "2026-12-17", "scan": null, "plan": {"date": "2026-12-17", "for_date": "2026-12-18", "gate": "开仓条件 = 当日 v5 信号（G2/G3 仅作参考，不阻断）", "orders": [], "text": "今日 v5 扫描 19 只无信号 → 12-18 空仓，不挂单。"}, "shadows": [], "paper_state": null}

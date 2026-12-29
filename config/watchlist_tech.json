@@ -1,0 +1,125 @@
+{
+  "description": "高分红科技股估值监控（瑞芯微模板）",
+  "est_override": {
+    "est_year": 2026,
+    "values_yi": {
+      "300866": 31.5,
+      "300458": 7.8,
+      "300628": 27.8,
+      "300033": 48.3,
+      "002138": 10.9,
+      "688008": 34.0,
+      "300327": 1.1
+    }
+  },
+  "stocks": [
+    {
+      "code": "300866",
+      "name": "安克创新",
+      "type": "成长",
+      "pe_low": 20,
+      "pe_high": 25,
+      "normal_profit_yi": null,
+      "note": "2026E按Q4持平修正(31.5亿)，现价中枢偏上"
+    },
+    {
+      "code": "002415",
+      "name": "海康威视",
+      "type": "周期成长",
+      "pe_low": 15,
+      "pe_high": 18,
+      "normal_profit_yi": null,
+      "note": "蓝筹，股息率支撑"
+    },
+    {
+      "code": "688188",
+      "name": "柏楚电子",
+      "type": "成长",
+      "pe_low": 28,
+      "pe_high": 35,
+      "normal_profit_yi": null,
+      "note": "高毛利；现价处5年PE 3%分位"
+    },
+    {
+      "code": "300628",
+      "name": "亿联网络",
+      "type": "成熟",
+      "pe_low": 16,
+      "pe_high": 20,
+      "normal_profit_yi": null,
+      "note": "2026E按Q3增速+6%修正(27.8亿)"
+    },
+    {
+      "code": "300033",
+      "name": "同花顺",
+      "type": "成熟",
+      "pe_low": 23,
+      "pe_high": 30,
+      "normal_profit_yi": null,
+      "note": "2026E按Q4+50%修正(48.3亿)；利润含牛市成分"
+    },
+    {
+      "code": "600563",
+      "name": "法拉电子",
+      "type": "成熟",
+      "pe_low": 18,
+      "pe_high": 22,
+      "normal_profit_yi": null,
+      "note": "增速 5%，等深度回调"
+    },
+    {
+      "code": "002138",
+      "name": "顺络电子",
+      "type": "成长",
+      "pe_low": 22,
+      "pe_high": 26,
+      "normal_profit_yi": null,
+      "note": "2026E按Q3+27%上修(10.9亿)"
+    },
+    {
+      "code": "300458",
+      "name": "全志科技",
+      "type": "成长",
+      "pe_low": 35,
+      "pe_high": 45,
+      "normal_profit_yi": null,
+      "note": "2026E按Q4持平修正(7.8亿)，买入位已上移"
+    },
+    {
+      "code": "603893",
+      "name": "瑞芯微",
+      "type": "成长",
+      "pe_low": 40,
+      "pe_high": 50,
+      "normal_profit_yi": null,
+      "note": "现价处5年PE 9%分位，等 40x 深度回调"
+    },
+    {
+      "code": "688008",
+      "name": "澜起科技",
+      "type": "成长",
+      "pe_low": 40,
+      "pe_high": 48,
+      "normal_profit_yi": null,
+      "note": "2026E按Q3+167%上修(34亿)；现价5年PE 2%分位"
+    },
+    {
+      "code": "600183",
+      "name": "生益科技",
+      "type": "周期成长",
+      "pe_low": 15,
+      "pe_high": 18,
+      "normal_profit_yi": 65.0,
+      "note": "2026 利润含周期成分，按正常化 65 亿"
+    },
+    {
+      "code": "300327",
+      "name": "中颖电子",
+      "type": "PB",
+      "pe_low": 2.0,
+      "pe_high": 2.8,
+      "normal_profit_yi": null,
+      "note": "业绩未反转，PB 体系，不建议"
+    }
+  ]
+}
