@@ -134,7 +134,7 @@
         "score_bn": 4,
         "amount_ratio": 0.71,
         "score_amount": 3,
-        "fund_recent_month_yi": 325.1,
+        "fund_recent_month_yi": 325.8,
         "fund_pct36m": 0.0,
         "score_fund": 4,
         "erp": 6.12,
@@ -147,7 +147,7 @@
       }
     }
   },
-  "generated_at": "2026-12-29 15:02:42",
+  "generated_at": "2026-12-29 16:37:47",
   "prev_date": "2026-12-25",
   "prev_total": 41.9
 }

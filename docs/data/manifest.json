@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29 16:35:02",
+  "generated_at": "2026-12-29 16:37:48",
   "timezone": "Asia/Shanghai",
   "wyckoff_version": "v6",
   "dates": {
@@ -66,10 +66,10 @@
   },
   "data_health": {
     "market_canonical_date": "2026-12-29",
-    "market_updated_at": "2026-12-29 16:34:37",
+    "market_updated_at": "2026-12-29 16:37:05",
     "market_total": 337,
     "market_stale_count": 0,
-    "market_failed_count": 1,
+    "market_failed_count": 0,
     "market_stale_details": {},
     "bottom_health": {
       "csi300": "ok",
