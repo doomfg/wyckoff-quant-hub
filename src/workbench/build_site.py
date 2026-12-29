@@ -138,26 +138,39 @@ def build() -> dict[str, Any]:
                 plans_by_date[obj["date"]] = obj
                 wy_dates_set.add(obj["date"])
 
+    ia_dir = DATA_ROOT / "wyckoff" / "intraday_audit"
+    ia_by_date: dict[str, dict[str, Any]] = {}
+    if ia_dir.exists():
+        for p in sorted(ia_dir.glob("20??-??-??.json")):
+            obj = _read_json(p)
+            if obj and "date" in obj:
+                ia_by_date[obj["date"]] = obj
+    ia_latest = _read_json(ia_dir / "latest.json") if ia_dir.exists() else None
+
     wy_dates = sorted(wy_dates_set, reverse=True)
     wy_latest: dict[str, Any] = {}
     for dt in wy_dates:
         sh_day = [s for s in all_shadows if s.get("date") == dt]
         sc = scans_by_date.get(dt)
         pl = plans_by_date.get(dt)
+        ia = ia_by_date.get(dt)
         bundle = {
             "date": dt,
             "scan": sc,
             "plan": pl,
             "shadows": sc.get("shadows", sh_day) if sc else sh_day,
             "paper_state": paper_state if paper_state.get("date") == dt else None,
+            "intraday_audit": ia,
         }
         with open(DOCS_DATA / "wyckoff" / f"{dt}.json", "w", encoding="utf-8") as fp:
             json.dump(bundle, fp, ensure_ascii=False)
         if not wy_latest:
             wy_latest = bundle
-    # Ensure paper_state is attached to latest view even if dates differ slightly
+    # Ensure paper_state and intraday_audit are attached to latest view even if dates differ slightly
     if wy_latest and not wy_latest.get("paper_state"):
         wy_latest["paper_state"] = paper_state
+    if wy_latest and not wy_latest.get("intraday_audit") and ia_latest:
+        wy_latest["intraday_audit"] = ia_latest
 
     with open(DOCS_DATA / "wyckoff_nav.json", "w", encoding="utf-8") as fp:
         json.dump({
@@ -192,6 +205,7 @@ def build() -> dict[str, Any]:
 
     all_dates = sorted(set(bm_dates) | set(wl_dates) | set(wy_dates) | set(liq_dates), reverse=True)
     market_status = load_status()
+    ia_cur = (wy_latest or {}).get("intraday_audit") or ia_latest or {}
 
     manifest = {
         "generated_at": sh_timestamp(),
@@ -220,6 +234,12 @@ def build() -> dict[str, Any]:
             "bottom_health": (bm_latest or {}).get("data_health", {}),
             "policy_alerts": (bm_latest or {}).get("policy_alerts", {}),
             "liquidity_health": (liq_latest or {}).get("data_health", {}),
+            "wyckoff_intraday_health": {
+                "date": ia_cur.get("date"),
+                "audited_count": ia_cur.get("audited_count", 0),
+                "target_count": ia_cur.get("target_count", 0),
+                "failed_count": len(ia_cur.get("failed_codes") or []),
+            },
         },
     }
     with open(DOCS_DATA / "manifest.json", "w", encoding="utf-8") as fp:

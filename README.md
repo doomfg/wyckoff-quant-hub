@@ -14,14 +14,14 @@
 
 - `config/`：`universe_hs300.json`（300 只）、`universe_45.json`（45 只科技股池 + 沪深 300 基准）、`watchlist_tech.json`（12 只科技股估值锚）
 - `src/common/`：统一时区（`Asia/Shanghai`）、336 只并发行情更新与前复权拼缝检测
-- `src/wyckoff/`：`scan_v6.py`、模拟盘（`max_pos=5`）、确定性计划生成、自检（保留 `scan_v5.py` 供历史对照）
+- `src/wyckoff/`：`scan_v6.py`、`intraday_audit.py`（关键日腾讯 `5m` 微观体检影子层）、模拟盘（`max_pos=5`）、确定性计划生成、自检（保留 `scan_v5.py` 供历史对照）
 - `src/bottom_model/`：五维模型主程序、月度居民中长贷/工业营收库存采集
 - `src/watchlist/`：估值监控
 - `src/liquidity/`：`us_liquidity.py`、`cn_liquidity.py`、`run_daily.py`（中美流动性与信用风险日频监控）
 - `src/workbench/`：构建 `docs/data/` 静态数据
 - `docs/`：GitHub Pages 四合一工作台前端
 - `data/`：历史与每日输出数据（由 GitHub Actions 自动更新提交）
-- `research/`：8 本原著审计知识库（`wyckoff_v6_knowledge_base.md`）与 Walk-Forward 实证报告（`wyckoff_v6_backtest_report.md`）；不含原著正文与大体积历史 CSV
+- `research/`：8 本原著审计知识库（`wyckoff_v6_knowledge_base.md`）、Walk-Forward 实证报告（`wyckoff_v6_backtest_report.md`）与关键日分钟线实证报告（`wyckoff_intraday_report.md`）；不含原著正文与大体积历史 CSV
 
 ## 自动化（混合架构 · 零第三方 LLM API 费用）
 

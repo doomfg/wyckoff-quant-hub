@@ -2,6 +2,7 @@
 research/books_raw/
 research/books_text/
 research/data_hs300/
+research/intraday_cache/
 
 # Python artifacts
 __pycache__/

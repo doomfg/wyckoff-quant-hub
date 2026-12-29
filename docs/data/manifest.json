@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29 17:34:32",
+  "generated_at": "2026-12-29 22:55:19",
   "timezone": "Asia/Shanghai",
   "wyckoff_version": "v6",
   "dates": {
@@ -117,6 +117,12 @@
       "cn_ok": 13,
       "cn_total": 13,
       "errors": {}
+    },
+    "wyckoff_intraday_health": {
+      "date": "2026-12-29",
+      "audited_count": 2,
+      "target_count": 2,
+      "failed_count": 0
     }
   }
 }

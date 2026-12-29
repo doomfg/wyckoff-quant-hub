@@ -44,6 +44,10 @@ jobs:
           python src/wyckoff/plan_gen.py
           python src/wyckoff/selfcheck.py --stage post-plan
 
+      - name: Run Wyckoff Intraday 5m Audit
+        continue-on-error: true
+        run: python src/wyckoff/intraday_audit.py
+
       - name: Run High-Dividend Tech Valuation Monitor
         run: python src/watchlist/screen.py
 
