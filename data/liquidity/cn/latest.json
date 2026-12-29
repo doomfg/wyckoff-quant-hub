@@ -1,13 +1,13 @@
 {
-  "date": "2026-12-29",
+  "date": "2026-12-30",
   "data_date": "2026-12-29",
-  "generated_at": "2026-12-29 22:59:09",
+  "generated_at": "2026-12-30 01:30:21",
   "overall_status": "ok",
   "overall_label": "中性",
   "disturbance_tags": [
     "季末跨季扰动"
   ],
-  "summary": "DR007 1.36%（相对隔夜逆回购 +11bp）｜FR007−FDR007 +3bp。提示：季末跨季扰动，单日波动勿误判政策转向。",
+  "summary": "DR007 1.36%（相对隔夜逆回购 +11bp）｜FR007−FDR007 +3bp｜GC007 1.52%。提示：季末跨季扰动，单日波动勿误判政策转向。",
   "key": {
     "omo_anchor": 1.25,
     "dr001": 1.2487,
@@ -16,9 +16,9 @@
     "fr007": 1.39,
     "fdr007": 1.36,
     "r_dr_bp": 3.0,
-    "gc001": null,
-    "gc007": null,
-    "gc_dr_bp": null,
+    "gc001": 1.59,
+    "gc007": 1.52,
+    "gc_dr_bp": 16.4,
     "ncd_1y_proxy": 1.4,
     "m1_yoy": 4.2,
     "m2_yoy": 7.1,
@@ -133,11 +133,11 @@
       "tier": "L3 货币市场",
       "code": "GC001_007",
       "name": "GC001 / GC007（交易所）",
-      "value": "-",
-      "detail": "-",
-      "status": "na",
+      "value": "1.59% / 1.52%",
+      "detail": "GC007−DR007 +16bp",
+      "status": "ok",
       "freq": "每交易日",
-      "source": "上交所 (-)"
+      "source": "上交所 (2026-12-29)"
     },
     {
       "tier": "L3 货币市场",
@@ -228,7 +228,7 @@
     "cfets_dr": "ok",
     "cfets_shibor": "ok",
     "repo_hist_cm": "ok",
-    "sse_gc": "err:HTTPError",
+    "sse_gc": "ok",
     "bond_aaa_1y": "ok",
     "money_supply": "ok",
     "new_loans": "ok",

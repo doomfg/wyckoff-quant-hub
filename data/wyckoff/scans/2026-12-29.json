@@ -1,7 +1,7 @@
 {
   "version": "v6",
   "date": "2026-12-29",
-  "generated_at": "2026-12-29 22:56:48",
+  "generated_at": "2026-12-30 01:29:04",
   "universe_size": 336,
   "scanned_count": 336,
   "signals_count": 1,
@@ -391,6 +391,6 @@
   "regime_slot_scale": 0.5,
   "stale_codes": [],
   "stale_details": {},
-  "data_updated_at": "2026-12-29 22:56:38",
+  "data_updated_at": "2026-12-30 01:28:56",
   "baseline_note": "威科夫 v6（方案A）：HS300∪Pool45 共336只 · A/B1起涨点 + DistVeto派发否决 + 60日RS过滤 + HS300<MA60降半仓 + adaptive_12自适应周期(5-25日)。HS300_excl45 样本外(2019-2026, 10bps)：CAGR +19.56% / MaxDD -18.4% / Sharpe 1.27（对比现役v5 +15.28% / -31.5% / 0.76）。"
 }

@@ -1,7 +1,7 @@
 {
-  "date": "2026-12-29",
+  "date": "2026-12-30",
   "data_date": "2026-12-28",
-  "generated_at": "2026-12-29 22:58:23",
+  "generated_at": "2026-12-30 01:29:50",
   "overall_status": "warn",
   "overall_label": "边际偏紧/潜伏预警",
   "summary": "Fed 净流动性 5.88T（周变动 -43B）｜准备金 2.95T｜TGA 0.88T｜ON RRP 0.8B。 SOFR 相对 IORB +7bp（SRF 余额 0.0B）。 关注预警环节：隔夜走廊、信用定价。",
@@ -18,8 +18,8 @@
     "ig_oas": 0.96,
     "bbb_oas": 1.21,
     "baa10y": 1.58,
-    "hy_oas": 3.53,
-    "ccc_oas": 13.36,
+    "hy_oas": 3.52,
+    "ccc_oas": 13.39,
     "us10y": 5.04,
     "us2y": 4.85,
     "t10y2y": 0.19,
@@ -162,7 +162,7 @@
       "change": "日Δ +0bp",
       "status": "ok",
       "threshold": "1.0-1.6% 正常；>1.8% 预警；>2.5% 警报",
-      "date": "2026-12-24",
+      "date": "2026-12-28",
       "source": "FRED BAMLC0A0CM"
     },
     {
@@ -173,7 +173,7 @@
       "change": "日Δ +0bp",
       "status": "ok",
       "threshold": "<2.2% 正常；>2.2% 预警；>3.2% 警报",
-      "date": "2026-12-24",
+      "date": "2026-12-28",
       "source": "FRED BAMLC0A4CBBB"
     },
     {
@@ -191,22 +191,22 @@
       "stage": 4,
       "code": "HY_OAS",
       "name": "HY OAS 高收益债利差",
-      "value": "3.53%",
-      "change": "日Δ -2bp",
+      "value": "3.52%",
+      "change": "日Δ -1bp",
       "status": "ok",
       "threshold": "3.0-5.0% 正常；>6.0% 预警；>8.0% 警报",
-      "date": "2026-12-24",
+      "date": "2026-12-28",
       "source": "FRED BAMLH0A0HYM2"
     },
     {
       "stage": 4,
       "code": "CCC_OAS",
       "name": "CCC OAS [代理 CMBS BBB]",
-      "value": "13.36%",
-      "change": "日Δ +4bp",
+      "value": "13.39%",
+      "change": "日Δ +3bp",
       "status": "warn",
       "threshold": "<10% 正常；≥10% 预警；≥14% 警报",
-      "date": "2026-12-24",
+      "date": "2026-12-28",
       "source": "FRED BAMLH0A3HYC(免费代理)"
     },
     {

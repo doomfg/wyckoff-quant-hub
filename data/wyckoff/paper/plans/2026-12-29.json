@@ -2,7 +2,7 @@
   "version": "v6",
   "date": "2026-12-29",
   "for_date": "下一交易日",
-  "generated_at": "2026-12-29 22:56:48",
+  "generated_at": "2026-12-30 01:29:05",
   "regime_slot_scale": 0.5,
   "max_positions": 5,
   "gate": "v6 命中 1 信号（拦截 0），拟挂单 1 笔（余槽 5/5 · 0.5x降半仓(HS300<MA60)）",

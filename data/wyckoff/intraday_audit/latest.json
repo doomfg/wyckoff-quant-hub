@@ -1,14 +1,14 @@
 {
   "date": "2026-12-29",
-  "generated_at": "2026-12-29 22:56:50",
+  "generated_at": "2026-12-30 01:29:06",
   "source": "tencent_m5",
   "mode": "shadow_audit_only",
   "target_count": 2,
   "audited_count": 2,
   "failed_codes": [],
   "counts_by_badge": {
-    "冲高分歧": 1,
-    "隐蔽派发": 1
+    "隐蔽派发": 1,
+    "冲高分歧": 1
   },
   "items": {
     "sz000938": {

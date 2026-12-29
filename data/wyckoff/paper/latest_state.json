@@ -1,7 +1,7 @@
 {
   "version": "v6",
   "date": "2026-12-29",
-  "updated_at": "2026-12-29 22:56:48",
+  "updated_at": "2026-12-30 01:29:05",
   "idempotent_skip": true,
   "init_cash": 1000000.0,
   "max_positions": 5,

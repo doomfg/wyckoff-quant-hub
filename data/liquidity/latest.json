@@ -1,10 +1,10 @@
 {
-  "date": "2026-12-29",
-  "generated_at": "2026-12-29 22:59:09",
+  "date": "2026-12-30",
+  "generated_at": "2026-12-30 01:30:21",
   "us": {
-    "date": "2026-12-29",
+    "date": "2026-12-30",
     "data_date": "2026-12-28",
-    "generated_at": "2026-12-29 22:58:23",
+    "generated_at": "2026-12-30 01:29:50",
     "overall_status": "warn",
     "overall_label": "边际偏紧/潜伏预警",
     "summary": "Fed 净流动性 5.88T（周变动 -43B）｜准备金 2.95T｜TGA 0.88T｜ON RRP 0.8B。 SOFR 相对 IORB +7bp（SRF 余额 0.0B）。 关注预警环节：隔夜走廊、信用定价。",
@@ -21,8 +21,8 @@
       "ig_oas": 0.96,
       "bbb_oas": 1.21,
       "baa10y": 1.58,
-      "hy_oas": 3.53,
-      "ccc_oas": 13.36,
+      "hy_oas": 3.52,
+      "ccc_oas": 13.39,
       "us10y": 5.04,
       "us2y": 4.85,
       "t10y2y": 0.19,
@@ -165,7 +165,7 @@
         "change": "日Δ +0bp",
         "status": "ok",
         "threshold": "1.0-1.6% 正常；>1.8% 预警；>2.5% 警报",
-        "date": "2026-12-24",
+        "date": "2026-12-28",
         "source": "FRED BAMLC0A0CM"
       },
       {
@@ -176,7 +176,7 @@
         "change": "日Δ +0bp",
         "status": "ok",
         "threshold": "<2.2% 正常；>2.2% 预警；>3.2% 警报",
-        "date": "2026-12-24",
+        "date": "2026-12-28",
         "source": "FRED BAMLC0A4CBBB"
       },
       {
@@ -194,22 +194,22 @@
         "stage": 4,
         "code": "HY_OAS",
         "name": "HY OAS 高收益债利差",
-        "value": "3.53%",
-        "change": "日Δ -2bp",
+        "value": "3.52%",
+        "change": "日Δ -1bp",
         "status": "ok",
         "threshold": "3.0-5.0% 正常；>6.0% 预警；>8.0% 警报",
-        "date": "2026-12-24",
+        "date": "2026-12-28",
         "source": "FRED BAMLH0A0HYM2"
       },
       {
         "stage": 4,
         "code": "CCC_OAS",
         "name": "CCC OAS [代理 CMBS BBB]",
-        "value": "13.36%",
-        "change": "日Δ +4bp",
+        "value": "13.39%",
+        "change": "日Δ +3bp",
         "status": "warn",
         "threshold": "<10% 正常；≥10% 预警；≥14% 警报",
-        "date": "2026-12-24",
+        "date": "2026-12-28",
         "source": "FRED BAMLH0A3HYC(免费代理)"
       },
       {
@@ -270,15 +270,15 @@
     }
   },
   "cn": {
-    "date": "2026-12-29",
+    "date": "2026-12-30",
     "data_date": "2026-12-29",
-    "generated_at": "2026-12-29 22:59:09",
+    "generated_at": "2026-12-30 01:30:21",
     "overall_status": "ok",
     "overall_label": "中性",
     "disturbance_tags": [
       "季末跨季扰动"
     ],
-    "summary": "DR007 1.36%（相对隔夜逆回购 +11bp）｜FR007−FDR007 +3bp。提示：季末跨季扰动，单日波动勿误判政策转向。",
+    "summary": "DR007 1.36%（相对隔夜逆回购 +11bp）｜FR007−FDR007 +3bp｜GC007 1.52%。提示：季末跨季扰动，单日波动勿误判政策转向。",
     "key": {
       "omo_anchor": 1.25,
       "dr001": 1.2487,
@@ -287,9 +287,9 @@
       "fr007": 1.39,
       "fdr007": 1.36,
       "r_dr_bp": 3.0,
-      "gc001": null,
-      "gc007": null,
-      "gc_dr_bp": null,
+      "gc001": 1.59,
+      "gc007": 1.52,
+      "gc_dr_bp": 16.4,
       "ncd_1y_proxy": 1.4,
       "m1_yoy": 4.2,
       "m2_yoy": 7.1,
@@ -404,11 +404,11 @@
         "tier": "L3 货币市场",
         "code": "GC001_007",
         "name": "GC001 / GC007（交易所）",
-        "value": "-",
-        "detail": "-",
-        "status": "na",
+        "value": "1.59% / 1.52%",
+        "detail": "GC007−DR007 +16bp",
+        "status": "ok",
         "freq": "每交易日",
-        "source": "上交所 (-)"
+        "source": "上交所 (2026-12-29)"
       },
       {
         "tier": "L3 货币市场",
@@ -499,7 +499,7 @@
       "cfets_dr": "ok",
       "cfets_shibor": "ok",
       "repo_hist_cm": "ok",
-      "sse_gc": "err:HTTPError",
+      "sse_gc": "ok",
       "bond_aaa_1y": "ok",
       "money_supply": "ok",
       "new_loans": "ok",
@@ -511,7 +511,7 @@
   "data_health": {
     "us_ok": 31,
     "us_total": 31,
-    "cn_ok": 12,
+    "cn_ok": 13,
     "cn_total": 13,
     "errors": {}
   }
