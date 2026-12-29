@@ -1,6 +1,7 @@
 {
-  "generated_at": "2026-12-29 15:02:45",
+  "generated_at": "2026-12-29 16:35:02",
   "timezone": "Asia/Shanghai",
+  "wyckoff_version": "v6",
   "dates": {
     "all": [
       "2026-12-29",
@@ -47,6 +48,7 @@
       "2026-12-29"
     ],
     "wyckoff": [
+      "2026-12-29",
       "2026-12-28",
       "2026-12-25",
       "2026-12-24",
@@ -60,14 +62,14 @@
   "latest_dates": {
     "bottom": "2026-12-28",
     "watchlist": "2026-12-29",
-    "wyckoff": "2026-12-28"
+    "wyckoff": "2026-12-29"
   },
   "data_health": {
-    "market_canonical_date": "2026-12-28",
-    "market_updated_at": "2026-12-29 14:37:19",
-    "market_total": 46,
+    "market_canonical_date": "2026-12-29",
+    "market_updated_at": "2026-12-29 16:34:37",
+    "market_total": 337,
     "market_stale_count": 0,
-    "market_failed_count": 0,
+    "market_failed_count": 1,
     "market_stale_details": {},
     "bottom_health": {
       "csi300": "ok",

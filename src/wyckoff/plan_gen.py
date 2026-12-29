@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""确定性次日交易计划生成器（供无人值守 GitHub Actions 使用）。
+"""威科夫 v6 确定性次日交易计划生成器（方案A，adaptive_12）。
 
 硬规则：
-1. 仅当今日扫描存在 v5 信号（A起涨点 / B1三高确认）时生成 limit_buy；无信号则 orders 为空数组。
-2. 遵循 E4（同时持仓 <= 2 只）、E23（单只 <= 20万）、E24（等额）。
-3. 每单必须含 code, type, price, amount, stop (< price), hold_days=20, note。
+1. 仅使用 scan_v6.py 通过 DistVeto + 60日RS 过滤后的 signals；无信号则 orders 为空数组。
+2. 最多同时持仓 MAX_POSITIONS = 5 只；单槽基准预算 = 当前总净值 * 20%。
+3. 软大盘仓位缩放：HS300 >= MA60 时 1.0x；HS300 < MA60 时自动降半仓 0.5x。
+4. 每单使用波动率自适应持有期 hold_days (5..25, 默认12) 与结构止损 (low_3d - 0.25*ATR20)。
 """
 from __future__ import annotations
 
@@ -15,15 +16,16 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT))
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 from src.common.tz import sh_timestamp
 
 SCANS_DIR = REPO_ROOT / "data" / "wyckoff" / "scans"
 SIM_DIR = REPO_ROOT / "data" / "wyckoff" / "paper"
 ACC_PATH = SIM_DIR / "account.json"
 PLANS_DIR = SIM_DIR / "plans"
-MAX_POSITIONS = 2
-MAX_PER_STOCK = 200_000.0
+MAX_POSITIONS = 5
+MAX_SLOT_FRAC = 0.20
 
 
 def run(target_date: str | None = None) -> dict[str, Any]:
@@ -34,55 +36,76 @@ def run(target_date: str | None = None) -> dict[str, Any]:
     acc = json.load(open(ACC_PATH, encoding="utf-8"))
     cur_positions = acc.get("positions", {})
     cash = float(acc.get("cash", 0.0))
+    nav = float(acc.get("nav", cash))
+
+    bm = scan.get("benchmark") or {}
+    slot_scale = float(scan.get("regime_slot_scale", bm.get("regime_slot_scale", 1.0)))
+    slot_scale = 0.5 if slot_scale < 0.75 else 1.0
 
     slots = max(0, MAX_POSITIONS - len(cur_positions))
     candidates = [s for s in scan.get("signals", []) if s["code"] not in cur_positions]
-    # Prefer B1三高确认 over A起涨点, then higher volume ratio
-    candidates.sort(key=lambda s: (0 if "B1" in s["signal"] else 1, -(s.get("vr") or 0.0)))
+    # Preserve scan_v6 ranking (B1 first, then score = vr + 0.5 * rs_down_60 * 100)
+    candidates.sort(key=lambda s: (0 if "B1" in s["signal"] else 1, -float(s.get("score", s.get("vr") or 0.0))))
 
     orders: list[dict[str, Any]] = []
     if slots > 0 and candidates:
-        per_slot_cash = min(MAX_PER_STOCK, cash / slots * 0.995)
+        base_slot = nav * MAX_SLOT_FRAC * slot_scale
+        avail_cash = cash * 0.995
         for s in candidates[:slots]:
             price = round(float(s["close"]) * 1.005, 2)
             low_3d = float(s.get("low_3d") or s["close"] * 0.95)
             atr = float(s.get("atr") or s["close"] * 0.03)
-            struct_stop = low_3d - 0.2 * atr
-            ma20 = float(s["ma20"]) if s.get("ma20") else struct_stop
-            stop = round(min(struct_stop, ma20), 2)
+            struct_stop = float(s.get("struct_stop") or (low_3d - 0.25 * atr))
+            stop = round(max(price * 0.90, min(struct_stop, price * 0.99)), 2)
             if stop >= price:
                 stop = round(price * 0.94, 2)
-            if per_slot_cash < price * (200 if s["code"].startswith("sh688") else 100):
+            min_lot = 200 if s["code"].startswith("sh688") else 100
+            amt = min(base_slot, avail_cash)
+            if amt < price * min_lot:
                 continue
+            avail_cash -= amt
+            hold_days = int(max(5, min(25, int(s.get("hold_days", 12)))))
             orders.append({
                 "code": s["code"],
                 "name": s["name"],
+                "pool_tag": s.get("pool_tag", "HS300"),
                 "type": "limit_buy",
                 "price": price,
-                "amount": round(per_slot_cash, 2),
+                "amount": round(amt, 2),
                 "stop": stop,
-                "hold_days": 20,
-                "note": s["signal"],
+                "hold_days": hold_days,
+                "rs_down_60_pct": s.get("rs_down_60_pct"),
+                "rv20_pct": s.get("rv20_pct"),
+                "regime_slot_scale": slot_scale,
+                "note": f"{s['signal']}·{s.get('pool_tag', '')}·{hold_days}日",
             })
 
+    vetoed_n = int(scan.get("vetoed_count", 0))
+    scale_txt = "1.0x满配" if slot_scale >= 1.0 else "0.5x降半仓(HS300<MA60)"
     if orders:
-        gate = f"触发 {len(scan['signals'])} 个 v5 信号，拟挂单 {len(orders)} 笔（剩余仓位 {slots}）"
+        gate = f"v6 命中 {len(scan['signals'])} 信号（拦截 {vetoed_n}），拟挂单 {len(orders)} 笔（余槽 {slots}/{MAX_POSITIONS} · {scale_txt}）"
         text = "次日计划挂单：" + "；".join(
-            f"{o['name']}({o['code']}) 限价{o['price']} 止损{o['stop']} 金额{o['amount']:.0f} [{o['note']}]"
+            f"{o['name']}({o['code']}) 限价{o['price']} 止损{o['stop']} 持有{o['hold_days']}日 金额{o['amount']:.0f}"
             for o in orders
         )
     else:
         if not scan.get("signals"):
-            gate = "全池无 v5 信号（A起涨点/B1三高确认均未触发），空仓等待"
-            text = f"当日 {scan['scanned_count']}/{scan['universe_size']} 只标的均未触发 v5 信号，orders 为空，维持观察。"
+            gate = f"全池无通过 v6 的信号（原命中被拦截 {vetoed_n} 只 · {scale_txt}），空仓等待"
+            text = (
+                f"当日 {scan['scanned_count']}/{scan['universe_size']} 只标的均未触发通过 DistVeto+RS 的 v6 信号，"
+                f"另记录地量黄金坑影子 {scan.get('golden_pits_count', 0)} 只，orders 为空。"
+            )
         else:
-            gate = f"有 {len(scan['signals'])} 个信号但受仓位上限(E4={MAX_POSITIONS})或资金约束，暂不新开仓"
+            gate = f"有 {len(scan['signals'])} 个信号但受仓位上限({MAX_POSITIONS})或资金约束，暂不新开仓"
             text = f"当前持仓 {len(cur_positions)}/{MAX_POSITIONS} 只，现金 {cash:,.0f}，跳过新开仓。"
 
     plan = {
+        "version": "v6",
         "date": dt,
         "for_date": "下一交易日",
         "generated_at": sh_timestamp(),
+        "regime_slot_scale": slot_scale,
+        "max_positions": MAX_POSITIONS,
         "gate": gate,
         "orders": orders,
         "text": text,

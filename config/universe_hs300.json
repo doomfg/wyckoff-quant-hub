@@ -2399,9 +2399,9 @@
       "code": "sz302132",
       "symbol": "302132",
       "name": "中航成飞",
-      "board": "A股",
+      "board": "创业板",
       "min_lot": 100,
-      "limit_pct": 10
+      "limit_pct": 20
     }
   ]
 }

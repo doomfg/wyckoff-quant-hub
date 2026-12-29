@@ -30,7 +30,7 @@
     <section class="kpi-strip" id="kpiStrip">
       <article class="kpi-card" data-jump="wyckoff">
         <div class="kpi-head">
-          <span class="kpi-label">威科夫 v5 &amp; 模拟盘</span>
+          <span class="kpi-label">威科夫 v6 &amp; 模拟盘</span>
           <span class="kpi-date" id="kpiWyDate">-</span>
         </div>
         <div class="kpi-main" id="kpiWyMain">-</div>
@@ -110,7 +110,7 @@
         <div class="grid-2">
           <div class="card">
             <div class="card-head">
-              <h2>模拟盘账户与大盘背景</h2>
+              <h2>威科夫 v6 模拟盘与大盘/四线宽度</h2>
               <span class="muted small" id="wyDateBadge"></span>
             </div>
             <div id="wyAccountBox"></div>
@@ -118,7 +118,7 @@
           <div class="card">
             <div class="card-head">
               <h2>净值曲线（初始 100 万）</h2>
-              <span class="muted small">T+1 · 1R保护 · 科创200股 · E4≤2仓</span>
+              <span class="muted small">T+1 · 1R保本 · 科创200股 · ≤5仓 · adaptive_12 · HS300&lt;MA60降半仓</span>
             </div>
             <div class="chart-box"><canvas id="chartNavDetail"></canvas></div>
           </div>
@@ -132,17 +132,38 @@
         </div>
         <div class="card">
           <div class="card-head">
-            <h2>当日 v5 信号（A起涨点 / B1连续两日三高）</h2>
-            <span class="muted small" id="wySigMeta"></span>
+            <h2>当日 v6 信号（A/B1起涨点 · 已过 DistVeto &amp; RS）</h2>
+            <div class="filter-row">
+              <button class="seg-btn active" data-wy-pool="all">全部</button>
+              <button class="seg-btn" data-wy-pool="pool45">仅 Pool45</button>
+              <button class="seg-btn" data-wy-pool="hs300">仅 HS300</button>
+              <span class="muted small" id="wySigMeta"></span>
+            </div>
           </div>
           <div class="table-wrap" id="wySignalsTable"></div>
         </div>
         <div class="card">
           <div class="card-head">
             <h2>当前持仓</h2>
-            <span class="muted small">含 1R 保护状态与持有天数</span>
+            <span class="muted small">含 1R 保本状态与自适应持有天数（≤5 仓）</span>
           </div>
           <div class="table-wrap" id="wyPositionsTable"></div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>被拦截信号（DistVeto 派发 / 弱 RS）</h2>
+              <span class="muted small" id="wyVetoMeta"></span>
+            </div>
+            <div class="table-wrap" id="wyVetoTable"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>地量黄金坑影子（M2d · 仅观察）</h2>
+              <span class="muted small" id="wyPitMeta"></span>
+            </div>
+            <div class="table-wrap" id="wyPitTable"></div>
+          </div>
         </div>
         <div class="grid-2">
           <div class="card">

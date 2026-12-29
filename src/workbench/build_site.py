@@ -173,6 +173,7 @@ def build() -> dict[str, Any]:
     manifest = {
         "generated_at": sh_timestamp(),
         "timezone": "Asia/Shanghai",
+        "wyckoff_version": (wy_latest.get("scan") or {}).get("version", "v6"),
         "dates": {
             "all": all_dates,
             "bottom": bm_dates,

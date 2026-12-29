@@ -6,6 +6,7 @@
     bottom: null,
     watchlist: null,
     wyckoff: null,
+    wyPool: 'all',
     charts: {},
   };
 
@@ -71,9 +72,11 @@
     const wy = state.wyckoff;
     const navState = wy?.paper_state || state.wyckoffNav?.paper_state || {};
     const sigCnt = wy?.scan?.signals_count ?? 0;
+    const maxPos = navState.max_positions ?? wy?.plan?.max_positions ?? 5;
+    const scale = wy?.scan?.regime_slot_scale ?? navState.regime_slot_scale ?? 1.0;
     $('kpiWyDate').textContent = wy?.date || '-';
     $('kpiWyMain').innerHTML = `${sigCnt} <span class="small muted">信号</span> · ${fmtPct(navState.return_pct ?? 0)}`;
-    $('kpiWySub').textContent = `净值 ${fmtMoney(navState.nav ?? 1000000)} · 持仓 ${navState.position_count ?? 0}/2 · 影子 ${wy?.shadows?.length ?? 0}`;
+    $('kpiWySub').textContent = `净值 ${fmtMoney(navState.nav ?? 1000000)} · 持仓 ${navState.position_count ?? 0}/${maxPos} · 仓位${scale}x · 拦截${wy?.scan?.vetoed_count ?? 0}`;
 
     const bm = state.bottom;
     if (bm) {
@@ -198,15 +201,15 @@
       $('ovWyBadge').textContent = `${wy.date} · ${sc?.benchmark?.regime_label || '-'}`;
       let html = '';
       if (sc?.signals?.length) {
-        html += `<div style="margin-bottom:8px">${sc.signals.map((s) => `<span class="badge badge-red" style="margin-right:6px">${esc(s.name)} · ${esc(s.signal)}</span>`).join('')}</div>`;
+        html += `<div style="margin-bottom:8px">${sc.signals.slice(0, 8).map((s) => `<span class="badge badge-red" style="margin:0 6px 4px 0">${esc(s.name)} · ${esc(s.signal)} · ${s.hold_days || 12}日</span>`).join('')}</div>`;
       } else {
-        html += `<div class="empty">当日无 v5 触发信号（A起涨点 / B1三高确认）。</div>`;
+        html += `<div class="empty">当日无通过 DistVeto+RS 的 v6 信号（拦截 ${sc?.vetoed_count ?? 0} 只）。</div>`;
       }
       if (pl) {
         html += `<div class="callout">${esc(pl.gate || '')}<div class="muted small" style="margin-top:4px">${esc(pl.text || '')}</div></div>`;
       }
       if (sc?.stale_codes?.length) {
-        html += `<div class="callout callout-warn">⚠️ 数据滞后标的 (${sc.stale_codes.length})：${Object.values(sc.stale_details || {}).map((x) => `${esc(x.name)}(${x.last_date})`).join('、')}</div>`;
+        html += `<div class="callout callout-warn">⚠️ 数据滞后标的 (${sc.stale_codes.length})：${Object.values(sc.stale_details || {}).slice(0, 8).map((x) => `${esc(x.name)}(${x.last_date})`).join('、')}</div>`;
       }
       $('ovWySummary').innerHTML = html;
     }
@@ -219,6 +222,12 @@
     $('ovWlTop').innerHTML = renderWlTableHtml(wlItems);
   }
 
+  function poolBadge(tag) {
+    if (tag === 'HS300+Pool45') return '<span class="badge badge-blue">重合</span>';
+    if (tag === 'Pool45') return '<span class="badge badge-yellow">Pool45</span>';
+    return '<span class="badge badge-gray">HS300</span>';
+  }
+
   function renderWyckoff() {
     renderNavChart('chartNavDetail', 'navDt');
     const wy = state.wyckoff || {};
@@ -226,48 +235,82 @@
     const pl = wy.plan || {};
     const ps = wy.paper_state || state.wyckoffNav?.paper_state || {};
     const bm = sc.benchmark || ps.benchmark || {};
-    $('wyDateBadge').textContent = wy.date || '-';
+    const br = sc.breadth_4line || ps.breadth_4line || {};
+    const maxPos = ps.max_positions ?? pl.max_positions ?? 5;
+    const scale = sc.regime_slot_scale ?? ps.regime_slot_scale ?? bm.regime_slot_scale ?? 1.0;
+
+    $('wyDateBadge').textContent = `${wy.date || '-'} · ${sc.version || 'v6'}`;
+    const brLine = br.pos2 !== undefined
+      ? `<div class="callout" style="margin-top:8px"><strong>《擒庄》四线宽度（HS300 ${br.sample_size || '-'} 只）</strong>：Pos1(短涨) <strong>${br.pos1}</strong> / Pos2(长涨) <strong>${br.pos2}</strong> / Pos3(短跌) <strong>${br.pos3}</strong> / Pos4(长跌) <strong>${br.pos4}</strong> · 比值 <strong>${br.breadth_ratio}</strong> · 5日Δ <strong>${br.delta_b5 >= 0 ? '+' : ''}${br.delta_b5}</strong> · ${esc(br.label || '')}</div>`
+      : '';
     $('wyAccountBox').innerHTML = `
       <div class="kv-list">
         <div class="kv"><div class="k">总净值</div><div class="v">${fmtMoney(ps.nav ?? 1000000)}</div></div>
         <div class="kv"><div class="k">累计收益</div><div class="v ${(ps.return_pct ?? 0) >= 0 ? 'up' : 'down'}">${fmtPct(ps.return_pct ?? 0)}</div></div>
         <div class="kv"><div class="k">可用现金</div><div class="v">${fmtMoney(ps.cash ?? 1000000)}</div></div>
-        <div class="kv"><div class="k">持仓数量</div><div class="v">${ps.position_count ?? 0} / 2 只</div></div>
+        <div class="kv"><div class="k">持仓 / 仓位系数</div><div class="v">${ps.position_count ?? 0}/${maxPos} 只 · <span class="${scale < 1 ? 'down' : 'up'}">${scale}x</span></div></div>
         <div class="kv"><div class="k">沪深300</div><div class="v">${fmt(bm.close)} (${fmtPct(bm.chg_pct)})</div></div>
-        <div class="kv"><div class="k">G2/G3 大盘背景</div><div class="v" style="font-size:12px">${esc(bm.regime_label || '-')}</div></div>
+        <div class="kv"><div class="k">大盘背景</div><div class="v" style="font-size:12px">${esc(bm.regime_label || '-')}</div></div>
       </div>
+      ${brLine}
       <div class="callout">${esc(sc.baseline_note || '')}</div>
     `;
 
     $('wyPlanGate').textContent = pl.gate || '';
     if (pl.orders?.length) {
-      $('wyPlanBox').innerHTML = `<table><thead><tr><th>代码</th><th>名称</th><th>类型</th><th class="num">限价</th><th class="num">止损</th><th class="num">金额</th><th class="num">持有期</th><th>信号</th></tr></thead><tbody>` +
-        pl.orders.map((o) => `<tr><td>${esc(o.code)}</td><td>${esc(o.name || '-')}</td><td><span class="badge badge-blue">${esc(o.type)}</span></td><td class="num">${fmt(o.price)}</td><td class="num">${fmt(o.stop)}</td><td class="num">${fmtMoney(o.amount)}</td><td class="num">${o.hold_days || 20}日</td><td>${esc(o.note)}</td></tr>`).join('') +
+      $('wyPlanBox').innerHTML = `<table><thead><tr><th>代码</th><th>名称</th><th>股票池</th><th>类型</th><th class="num">限价</th><th class="num">止损</th><th class="num">金额</th><th class="num">自适应持有</th><th>备注</th></tr></thead><tbody>` +
+        pl.orders.map((o) => `<tr><td>${esc(o.code)}</td><td>${esc(o.name || '-')}</td><td>${poolBadge(o.pool_tag)}</td><td><span class="badge badge-blue">${esc(o.type)}</span></td><td class="num">${fmt(o.price)}</td><td class="num">${fmt(o.stop)}</td><td class="num">${fmtMoney(o.amount)}</td><td class="num">${o.hold_days || 12}日</td><td class="small muted">${esc(o.note)}</td></tr>`).join('') +
         `</tbody></table>`;
     } else {
       $('wyPlanBox').innerHTML = `<div class="empty">${esc(pl.text || '无计划挂单，orders 为空。')}</div>`;
     }
 
-    const sigs = sc.signals || [];
-    $('wySigMeta').textContent = `扫描 ${sc.scanned_count ?? '-'}/${sc.universe_size ?? 45} · 命中 ${sigs.length} 只`;
+    // Pool filter for signals
+    const allSigs = sc.signals || [];
+    const pf = state.wyPool || 'all';
+    document.querySelectorAll('[data-wy-pool]').forEach((b) => b.classList.toggle('active', b.dataset.wyPool === pf));
+    const sigs = allSigs.filter((s) => {
+      if (pf === 'pool45') return Boolean(s.in_pool45) || (s.pool_tag || '').includes('Pool45');
+      if (pf === 'hs300') return Boolean(s.in_hs300) || (s.pool_tag || '').includes('HS300');
+      return true;
+    });
+    $('wySigMeta').textContent = `扫描 ${sc.scanned_count ?? '-'}/${sc.universe_size ?? 336} · 显示 ${sigs.length}/${allSigs.length} 只`;
     $('wySignalsTable').innerHTML = sigs.length
-      ? `<table><thead><tr><th>代码</th><th>名称</th><th>板块</th><th>形态</th><th class="num">收盘</th><th class="num">涨跌%</th><th class="num">量比(前20)</th><th class="num">收盘位</th><th class="num">距MA20%</th><th class="num">3日低</th></tr></thead><tbody>` +
-        sigs.map((s) => `<tr><td>${esc(s.code)}</td><td><strong>${esc(s.name)}</strong></td><td>${esc(s.board)}</td><td><span class="badge badge-red">${esc(s.signal)}</span></td><td class="num">${fmt(s.close)}</td><td class="num up">${fmtPct(s.chg_pct)}</td><td class="num">${fmt(s.vr)}</td><td class="num">${fmt(s.cp)}</td><td class="num">${fmt(s.dist_ma20_pct)}%</td><td class="num">${fmt(s.low_3d)}</td></tr>`).join('') +
+      ? `<table><thead><tr><th>代码</th><th>名称</th><th>池</th><th>形态</th><th class="num">收盘</th><th class="num">涨跌%</th><th class="num">量比</th><th class="num">RS抗跌%</th><th class="num">持有期</th><th class="num">止损</th></tr></thead><tbody>` +
+        sigs.map((s) => `<tr><td>${esc(s.code)}</td><td><strong>${esc(s.name)}</strong></td><td>${poolBadge(s.pool_tag)}</td><td><span class="badge badge-red">${esc(s.signal)}</span></td><td class="num">${fmt(s.close)}</td><td class="num up">${fmtPct(s.chg_pct)}</td><td class="num">${fmt(s.vr)}</td><td class="num ${(s.rs_down_60_pct ?? 0) >= 0 ? 'up' : 'down'}">${s.rs_down_60_pct != null ? fmtPct(s.rs_down_60_pct) : '-'}</td><td class="num">${s.hold_days || 12}日</td><td class="num">${fmt(s.struct_stop ?? s.low_3d)}</td></tr>`).join('') +
         `</tbody></table>`
-      : `<div class="empty">当日全池无 A起涨点 / B1三高确认 信号。</div>`;
+      : `<div class="empty">当前筛选下无通过 DistVeto+RS 的 v6 信号。</div>`;
 
     const positions = ps.positions || [];
     $('wyPositionsTable').innerHTML = positions.length
-      ? `<table><thead><tr><th>代码</th><th>名称</th><th class="num">股数</th><th class="num">成本</th><th class="num">现价</th><th class="num">盈亏%</th><th class="num">市值</th><th class="num">持有</th><th class="num">止损</th><th>状态</th></tr></thead><tbody>` +
-        positions.map((p) => `<tr><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td class="num">${p.shares}</td><td class="num">${fmt(p.cost)}</td><td class="num">${fmt(p.close)}</td><td class="num ${p.pnl_pct >= 0 ? 'up' : 'down'}">${fmtPct(p.pnl_pct)}</td><td class="num">${fmtMoney(p.mv)}</td><td class="num">${p.days}/${p.hold}日</td><td class="num">${fmt(p.stop)}</td><td>${p.protected_1r ? '<span class="badge badge-green">1R保护</span>' : '<span class="badge badge-gray">初始止损</span>'}</td></tr>`).join('') +
+      ? `<table><thead><tr><th>代码</th><th>名称</th><th>池</th><th class="num">股数</th><th class="num">成本</th><th class="num">现价</th><th class="num">盈亏%</th><th class="num">市值</th><th class="num">持有</th><th class="num">止损</th><th>状态</th></tr></thead><tbody>` +
+        positions.map((p) => `<tr><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td>${poolBadge(p.pool_tag)}</td><td class="num">${p.shares}</td><td class="num">${fmt(p.cost)}</td><td class="num">${fmt(p.close)}</td><td class="num ${p.pnl_pct >= 0 ? 'up' : 'down'}">${fmtPct(p.pnl_pct)}</td><td class="num">${fmtMoney(p.mv)}</td><td class="num">${p.days}/${p.hold}日</td><td class="num">${fmt(p.stop)}</td><td>${p.protected_1r ? '<span class="badge badge-green">1R保本</span>' : '<span class="badge badge-gray">初始止损</span>'}</td></tr>`).join('') +
         `</tbody></table>`
       : `<div class="empty">当前空仓。</div>`;
 
+    // Vetoed signals (DistVeto / Weak RS)
+    const vetoes = sc.vetoed_signals || [];
+    $('wyVetoMeta').textContent = `拦截 ${sc.vetoed_count ?? vetoes.length} 只`;
+    $('wyVetoTable').innerHTML = vetoes.length
+      ? `<table><thead><tr><th>代码</th><th>名称</th><th>池</th><th class="num">量比</th><th>拦截原因</th></tr></thead><tbody>` +
+        vetoes.slice(0, 15).map((v) => `<tr><td>${esc(v.code)}</td><td>${esc(v.name)}</td><td>${poolBadge(v.pool_tag)}</td><td class="num">${fmt(v.vr)}</td><td class="small">${(v.veto_reasons || []).map((r) => `<span class="badge badge-yellow" style="margin-right:4px">${esc(r)}</span>`).join('')}</td></tr>`).join('') +
+        `</tbody></table>`
+      : `<div class="empty">当日无被拦截信号。</div>`;
+
+    // Golden Pit shadow (M2d)
+    const pits = sc.golden_pits || [];
+    $('wyPitMeta').textContent = `${sc.golden_pits_count ?? pits.length} 只`;
+    $('wyPitTable').innerHTML = pits.length
+      ? `<table><thead><tr><th>代码</th><th>名称</th><th>池</th><th class="num">收盘</th><th class="num">量比</th><th class="num">箱体下沿</th></tr></thead><tbody>` +
+        pits.slice(0, 15).map((g) => `<tr><td>${esc(g.code)}</td><td>${esc(g.name)}</td><td>${poolBadge(g.pool_tag)}</td><td class="num">${fmt(g.close)}</td><td class="num">${fmt(g.vr)}</td><td class="num">${fmt(g.box_low)}</td></tr>`).join('') +
+        `</tbody></table>`
+      : `<div class="empty">当日无地量黄金坑影子。</div>`;
+
     const shadows = wy.shadows || [];
-    $('wyShadowMeta').textContent = `${shadows.length} 条`;
+    $('wyShadowMeta').textContent = `${sc.shadows_count ?? shadows.length} 条`;
     $('wyShadowsTable').innerHTML = shadows.length
       ? `<table><thead><tr><th>代码</th><th>名称</th><th class="num">收盘</th><th>未触发原因</th></tr></thead><tbody>` +
-        shadows.map((s) => `<tr><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td class="num">${fmt(s.close)}</td><td class="small muted">${esc(s.sig)}</td></tr>`).join('') +
+        shadows.slice(0, 20).map((s) => `<tr><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td class="num">${fmt(s.close)}</td><td class="small muted">${esc(s.sig)}</td></tr>`).join('') +
         `</tbody></table>`
       : `<div class="empty">无影子信号。</div>`;
 
@@ -422,6 +465,10 @@
   async function init() {
     document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
     document.querySelectorAll('[data-jump]').forEach((el) => el.addEventListener('click', () => switchTab(el.dataset.jump)));
+    document.querySelectorAll('[data-wy-pool]').forEach((b) => b.addEventListener('click', () => {
+      state.wyPool = b.dataset.wyPool;
+      renderWyckoff();
+    }));
     $('wlSearch')?.addEventListener('input', renderWatchlist);
     $('wlZoneFilter')?.addEventListener('change', renderWatchlist);
 

@@ -1,23 +1,26 @@
 # -*- coding: utf-8 -*-
-"""Unified free market data loader & updater (A-shares + HS300 benchmark).
+"""Unified free market data loader & updater (336 A-shares: HS300 ∪ Pool45 + HS300 benchmark).
 
-Key fixes over legacy scripts:
-1. Standardized CSV naming: data/market/{code}.csv (immune to stock renames).
-2. qfq split/dividend seam guard: fetches recent 90 calendar days, checks overlap
-   closes against local CSV; if any overlap differs >0.05%, automatically
-   re-downloads full history from 20100101 so the whole file shares one qfq factor.
-3. Retry + Tencent HTTP fallback when akshare fails or rate-limits.
-4. Drops today's incomplete intraday bar before 15:05 CST.
-5. Explicit freshness & failure tracking saved to data/market/_update_status.json.
+Key features:
+1. Merged universe: config/universe_hs300.json (300) ∪ config/universe_45.json (45) = 336 unique stocks.
+2. Standardized CSV naming: data/market/{code}.csv (immune to stock renames).
+3. qfq split/dividend seam guard:
+   - For HS300-only stocks (new or seam refetch): Tencent fqkline count=1000 (~641-1000 clean qfq
+     bars, zero additive-qfq distortion on high-dividend blue chips, proper sh688 share multiplier),
+     with akshare 20230101 fallback.
+   - For Pool45 stocks: keeps existing anti-truncation guard from 20040101 so long history is preserved.
+4. Concurrent updates via ThreadPoolExecutor(max_workers=6) (~20-35s for 337 symbols).
+5. Retry + Sina fallback for BSE (bj*), drops today's incomplete intraday bar before 15:05 CST.
+6. Explicit freshness & failure tracking saved to data/market/_update_status.json.
 """
 from __future__ import annotations
 
 import csv
 import json
-import os
 import sys
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -25,18 +28,61 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-from src.common.tz import is_market_closed_sh, is_weekday_sh, sh_timestamp, sh_today, sh_today_str
+from src.common.tz import is_market_closed_sh, sh_timestamp, sh_today, sh_today_str
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-CONFIG_UNIVERSE = REPO_ROOT / "config" / "universe_45.json"
+CONFIG_UNIVERSE_45 = REPO_ROOT / "config" / "universe_45.json"
+CONFIG_UNIVERSE_HS300 = REPO_ROOT / "config" / "universe_hs300.json"
 MARKET_DIR = REPO_ROOT / "data" / "market"
 STATUS_FILE = MARKET_DIR / "_update_status.json"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
 
 
 def load_universe() -> dict[str, Any]:
-    with open(CONFIG_UNIVERSE, encoding="utf-8") as f:
-        return json.load(f)
+    """Load merged 336-stock universe (HS300 ∪ Pool45) with pool membership tags."""
+    u45 = json.load(open(CONFIG_UNIVERSE_45, encoding="utf-8"))
+    bench = u45.get("benchmark") or {"code": "sh000300", "name": "沪深300"}
+
+    hs_map: dict[str, dict[str, Any]] = {}
+    if CONFIG_UNIVERSE_HS300.exists():
+        u300 = json.load(open(CONFIG_UNIVERSE_HS300, encoding="utf-8"))
+        for s in u300.get("stocks", []):
+            hs_map[s["code"]] = dict(s)
+
+    p45_map: dict[str, dict[str, Any]] = {s["code"]: dict(s) for s in u45.get("stocks", [])}
+    all_codes = sorted(set(hs_map.keys()) | set(p45_map.keys()))
+
+    stocks: list[dict[str, Any]] = []
+    for code in all_codes:
+        in_hs = code in hs_map
+        in_p45 = code in p45_map
+        # Prefer Pool45 metadata for Pool45 entries, supplement from HS300
+        base = dict(p45_map[code]) if in_p45 else dict(hs_map[code])
+        if in_hs and in_p45:
+            tag = "HS300+Pool45"
+        elif in_hs:
+            tag = "HS300"
+        else:
+            tag = "Pool45"
+        base["in_hs300"] = in_hs
+        base["in_pool45"] = in_p45
+        base["pool_tag"] = tag
+        base["min_lot"] = 200 if code.startswith("sh688") else int(base.get("min_lot", 100))
+        if code.startswith("bj"):
+            base["limit_pct"] = 30
+        elif code.startswith(("sh688", "sz300", "sz301", "sz302")):
+            base["limit_pct"] = 20
+        else:
+            base["limit_pct"] = int(base.get("limit_pct", 10))
+        stocks.append(base)
+
+    return {
+        "version": "v6",
+        "benchmark": bench,
+        "count": len(stocks),
+        "hs300_count": len(hs_map),
+        "pool45_count": len(p45_map),
+        "stocks": stocks,
+    }
 
 
 def universe_map() -> dict[str, dict[str, Any]]:
@@ -88,7 +134,8 @@ def _write_csv_bars(code: str, rows: list[tuple[str, float, float, float, float,
 
 
 def _fetch_tencent_kline(code: str, count: int = 120, is_index: bool = False) -> list[tuple[str, float, float, float, float, float]]:
-    """Direct Tencent fqkline fallback. Converts stock volume from lots (手) to shares (股)."""
+    """Direct Tencent fqkline fetch. Converts stock volume from lots (手) to shares (股),
+    except index and STAR Market (sh688xxx) which Tencent already returns in shares."""
     url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,{count},qfq"
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": "https://gu.qq.com/"})
     with urllib.request.urlopen(req, timeout=20) as resp:
@@ -158,7 +205,7 @@ def _fetch_ak_hist_tx(code: str, start_date: str, end_date: str, is_index: bool 
     return out
 
 
-def _fetch_bars_with_retry(code: str, start_date: str, end_date: str, is_index: bool = False, retries: int = 3) -> list[tuple[str, float, float, float, float, float]]:
+def _fetch_bars_with_retry(code: str, start_date: str, end_date: str, is_index: bool = False, count_override: int | None = None, retries: int = 3) -> list[tuple[str, float, float, float, float, float]]:
     last_err: Exception | None = None
     if code.startswith("bj"):
         for attempt in range(retries):
@@ -168,23 +215,27 @@ def _fetch_bars_with_retry(code: str, start_date: str, end_date: str, is_index: 
                     return rows
             except Exception as e:
                 last_err = e
-                time.sleep(0.5 * (attempt + 1))
+                time.sleep(0.4 * (attempt + 1))
 
     if is_index:
+        cnt = count_override or (1500 if start_date <= "20210101" else 160)
         for attempt in range(retries):
             try:
-                rows = _fetch_tencent_kline(code, count=1500 if start_date <= "20210101" else 160, is_index=True)
+                rows = _fetch_tencent_kline(code, count=cnt, is_index=True)
                 if rows:
                     return rows
             except Exception as e:
                 last_err = e
-                time.sleep(0.5 * (attempt + 1))
+                time.sleep(0.4 * (attempt + 1))
 
+    cnt = count_override or (1000 if start_date <= "20240101" else 100)
     for attempt in range(retries):
         try:
             if not is_index:
-                rows = _fetch_tencent_kline(code, count=2000 if start_date <= "20200101" else 100, is_index=False)
+                rows = _fetch_tencent_kline(code, count=cnt, is_index=False)
                 if rows:
+                    if count_override is not None:
+                        return rows
                     s_iso = f"{start_date[:4]}-{start_date[4:6]}-{start_date[6:]}"
                     e_iso = f"{end_date[:4]}-{end_date[4:6]}-{end_date[6:]}"
                     filtered = [r for r in rows if s_iso <= r[0] <= e_iso]
@@ -199,7 +250,7 @@ def _fetch_bars_with_retry(code: str, start_date: str, end_date: str, is_index: 
     # Final fallback
     try:
         if not is_index:
-            rows = _fetch_sina_kline(code, datalen=100)
+            rows = _fetch_sina_kline(code, datalen=240 if count_override else 100)
             if rows:
                 return rows
         return _fetch_ak_hist_tx(code, start_date, end_date, is_index=is_index)
@@ -235,8 +286,124 @@ def _ensure_unit_alignment(old_rows: list[dict[str, Any]], new_rows: list[tuple[
     return 0.5 <= med <= 2.0
 
 
-def update_all(days: int = 90, sleep_sec: float = 0.08, include_benchmark: bool = True) -> dict[str, Any]:
-    """Update all 45 A-share CSVs + sh000300 benchmark safely."""
+def _update_one(
+    code: str,
+    name: str,
+    is_idx: bool,
+    in_pool45: bool,
+    start_short: str,
+    end_str: str,
+    today_s: str,
+    market_closed: bool,
+    sleep_sec: float,
+) -> dict[str, Any]:
+    res: dict[str, Any] = {"code": code, "updated": False, "refetched_full": False, "latest_date": None, "error": None}
+    try:
+        old = read_csv_bars(code, drop_intraday=True)
+        # First-time seed for HS300-only stocks: grab clean 1000-bar Tencent qfq window directly
+        if not old and not is_idx and not code.startswith("bj") and not in_pool45:
+            seed_rows = _fetch_bars_with_retry(code, "20230101", end_str, is_index=False, count_override=1000)
+            if not market_closed:
+                seed_rows = [r for r in seed_rows if r[0] < today_s]
+            seed_rows = [r for r in seed_rows if r[2] > 0 and r[4] > 0]
+            if seed_rows:
+                _write_csv_bars(code, seed_rows)
+                res["updated"] = True
+                res["refetched_full"] = True
+                res["latest_date"] = max(r[0] for r in seed_rows)
+                if sleep_sec > 0:
+                    time.sleep(sleep_sec)
+                return res
+
+        new_short = _fetch_bars_with_retry(code, start_short, end_str, is_index=is_idx)
+        if not market_closed:
+            new_short = [r for r in new_short if r[0] < today_s]
+
+        need_full = (not old) or _has_qfq_seam(old, new_short) or (not _ensure_unit_alignment(old, new_short))
+        if need_full and not is_idx and not code.startswith("bj"):
+            if in_pool45:
+                # Preserve long Pool45 history: refetch from 20040101 with anti-truncation guard
+                try:
+                    full_rows = _fetch_ak_hist_tx(code, "20040101", end_str, is_index=False)
+                    if not market_closed:
+                        full_rows = [r for r in full_rows if r[0] < today_s]
+                    if full_rows and (not old or len(full_rows) >= len(old) * 0.85):
+                        _write_csv_bars(code, full_rows)
+                        res["updated"] = True
+                        res["refetched_full"] = True
+                        res["latest_date"] = max(r[0] for r in full_rows)
+                        return res
+                except Exception:
+                    pass
+            else:
+                # HS300-only: clean Tencent 1000-bar qfq (zero additive-qfq distortion!), fallback ak 20230101
+                try:
+                    full_rows = _fetch_tencent_kline(code, count=1000, is_index=False)
+                    if not market_closed:
+                        full_rows = [r for r in full_rows if r[0] < today_s]
+                    full_rows = [r for r in full_rows if r[2] > 0 and r[4] > 0]
+                    if full_rows and (not old or len(full_rows) >= min(len(old) * 0.85, 500)):
+                        _write_csv_bars(code, full_rows)
+                        res["updated"] = True
+                        res["refetched_full"] = True
+                        res["latest_date"] = max(r[0] for r in full_rows)
+                        return res
+                except Exception:
+                    pass
+                try:
+                    full_rows = _fetch_ak_hist_tx(code, "20230101", end_str, is_index=False)
+                    if not market_closed:
+                        full_rows = [r for r in full_rows if r[0] < today_s]
+                    if full_rows and (not old or len(full_rows) >= min(len(old) * 0.85, 500)):
+                        _write_csv_bars(code, full_rows)
+                        res["updated"] = True
+                        res["refetched_full"] = True
+                        res["latest_date"] = max(r[0] for r in full_rows)
+                        return res
+                except Exception:
+                    pass
+
+            if old:
+                res["latest_date"] = old[-1]["date"]
+                if not _has_qfq_seam(old, new_short):
+                    old_v = {r["date"]: r["v"] for r in old if r["v"] > 0}
+                    ratios = sorted(r[5] / old_v[r[0]] for r in new_short if r[0] in old_v and r[5] > 0)
+                    if ratios:
+                        med = ratios[len(ratios) // 2]
+                        new_short = [(r[0], r[1], r[2], r[3], r[4], r[5] / med) for r in new_short]
+                else:
+                    res["error"] = "qfq_seam_refetch_incomplete"
+                    return res
+
+        if not new_short and old:
+            res["latest_date"] = old[-1]["date"]
+            if not market_closed:
+                res["updated"] = True
+            else:
+                res["error"] = "empty_response"
+            return res
+
+        merged: dict[str, tuple[str, float, float, float, float, float]] = {
+            r["date"]: (r["date"], r["o"], r["c"], r["h"], r["l"], r["v"]) for r in old
+        }
+        for r in new_short:
+            merged[r[0]] = r
+        if merged:
+            _write_csv_bars(code, list(merged.values()))
+            res["latest_date"] = max(merged.keys())
+            res["updated"] = True
+    except Exception as e:
+        res["error"] = f"{type(e).__name__}: {str(e)[:120]}"
+        old = read_csv_bars(code, drop_intraday=True)
+        if old:
+            res["latest_date"] = old[-1]["date"]
+    if sleep_sec > 0:
+        time.sleep(sleep_sec)
+    return res
+
+
+def update_all(days: int = 90, sleep_sec: float = 0.0, include_benchmark: bool = True, max_workers: int = 6) -> dict[str, Any]:
+    """Concurrently update all 336 A-share CSVs (HS300 ∪ Pool45) + sh000300 benchmark safely."""
     MARKET_DIR.mkdir(parents=True, exist_ok=True)
     today = sh_today()
     today_s = today.isoformat()
@@ -245,80 +412,38 @@ def update_all(days: int = 90, sleep_sec: float = 0.08, include_benchmark: bool 
     end_str = today.strftime("%Y%m%d")
 
     uni = load_universe()
-    targets: list[tuple[str, str, bool]] = [(s["code"], s["name"], False) for s in uni["stocks"]]
+    targets: list[tuple[str, str, bool, bool]] = [
+        (s["code"], s["name"], False, bool(s.get("in_pool45", False))) for s in uni["stocks"]
+    ]
     if include_benchmark:
-        targets.append((uni["benchmark"]["code"], uni["benchmark"]["name"], True))
+        targets.append((uni["benchmark"]["code"], uni["benchmark"]["name"], True, False))
 
     updated: list[str] = []
     refetched_full: list[str] = []
     failed: dict[str, str] = {}
     latest_by_code: dict[str, str] = {}
 
-    for code, name, is_idx in targets:
-        try:
-            old = read_csv_bars(code, drop_intraday=True)
-            new_short = _fetch_bars_with_retry(code, start_short, end_str, is_index=is_idx)
-            # Strip incomplete intraday bar before 15:05 CST
-            if not market_closed:
-                new_short = [r for r in new_short if r[0] < today_s]
-
-            need_full = (not old) or _has_qfq_seam(old, new_short) or (not _ensure_unit_alignment(old, new_short))
-            if need_full and not is_idx and not code.startswith("bj"):
-                try:
-                    full_rows = _fetch_ak_hist_tx(code, "20040101", end_str, is_index=False)
-                    if not market_closed:
-                        full_rows = [r for r in full_rows if r[0] < today_s]
-                    # Safety guard: NEVER overwrite a long history CSV with a short snippet
-                    if full_rows and (not old or len(full_rows) >= len(old) * 0.85):
-                        _write_csv_bars(code, full_rows)
-                        refetched_full.append(code)
-                        latest_by_code[code] = max(r[0] for r in full_rows)
-                        updated.append(code)
-                        time.sleep(sleep_sec)
-                        continue
-                except Exception:
-                    pass
-                # Do NOT overwrite old long history with short snippet! Keep old and merge only if qfq matches.
-                if old:
-                    latest_by_code[code] = old[-1]["date"]
-                    if not _has_qfq_seam(old, new_short):
-                        # Only volume unit differed -> rescale new_short to match old median ratio
-                        old_v = {r["date"]: r["v"] for r in old if r["v"] > 0}
-                        ratios = sorted(r[5] / old_v[r[0]] for r in new_short if r[0] in old_v and r[5] > 0)
-                        if ratios:
-                            med = ratios[len(ratios) // 2]
-                            new_short = [(r[0], r[1], r[2], r[3], r[4], r[5] / med) for r in new_short]
-                    else:
-                        failed[code] = "qfq_seam_refetch_incomplete"
-                        continue
-
-            if not new_short and old:
-                latest_by_code[code] = old[-1]["date"]
-                if not market_closed:
-                    updated.append(code)
-                else:
-                    failed[code] = "empty_response"
-                continue
-
-            merged: dict[str, tuple[str, float, float, float, float, float]] = {
-                r["date"]: (r["date"], r["o"], r["c"], r["h"], r["l"], r["v"]) for r in old
-            }
-            for r in new_short:
-                merged[r[0]] = r
-            if merged:
-                _write_csv_bars(code, list(merged.values()))
-                latest_by_code[code] = max(merged.keys())
+    with ThreadPoolExecutor(max_workers=max_workers) as ex:
+        futs = [
+            ex.submit(_update_one, code, name, is_idx, in_p45, start_short, end_str, today_s, market_closed, sleep_sec)
+            for code, name, is_idx, in_p45 in targets
+        ]
+        for fut in as_completed(futs):
+            r = fut.result()
+            code = r["code"]
+            if r["latest_date"]:
+                latest_by_code[code] = r["latest_date"]
+            if r["updated"]:
                 updated.append(code)
-        except Exception as e:
-            failed[code] = f"{type(e).__name__}: {str(e)[:120]}"
-            old = read_csv_bars(code, drop_intraday=True)
-            if old:
-                latest_by_code[code] = old[-1]["date"]
-        time.sleep(sleep_sec)
+            if r["refetched_full"]:
+                refetched_full.append(code)
+            if r["error"]:
+                failed[code] = r["error"]
 
-    # Determine canonical latest date (mode/max of successfully updated bars)
+    updated.sort()
+    refetched_full.sort()
     date_counts: dict[str, int] = {}
-    for c, d in latest_by_code.items():
+    for d in latest_by_code.values():
         date_counts[d] = date_counts.get(d, 0) + 1
     canonical_date = max(date_counts.keys()) if date_counts else None
     stale_codes = sorted([c for c, d in latest_by_code.items() if canonical_date and d < canonical_date])
@@ -328,6 +453,7 @@ def update_all(days: int = 90, sleep_sec: float = 0.08, include_benchmark: bool 
         "shanghai_today": today_s,
         "market_closed": market_closed,
         "canonical_latest_date": canonical_date,
+        "universe_version": "v6",
         "total_count": len(targets),
         "updated_count": len(updated),
         "refetched_full_count": len(refetched_full),
@@ -355,14 +481,18 @@ def load_status() -> dict[str, Any]:
 
 def main() -> int:
     days = 90
+    workers = 6
     if "--days" in sys.argv:
         days = int(sys.argv[sys.argv.index("--days") + 1])
-    st = update_all(days=days)
+    if "--workers" in sys.argv:
+        workers = int(sys.argv[sys.argv.index("--workers") + 1])
+    t0 = time.time()
+    st = update_all(days=days, max_workers=workers)
     print(
         f"[market_data] {st['updated_at']} | latest={st['canonical_latest_date']} | "
         f"updated={st['updated_count']}/{st['total_count']} | "
         f"full_refetch={st['refetched_full_count']} | "
-        f"stale={st['stale_count']} | failed={st['failed_count']}"
+        f"stale={st['stale_count']} | failed={st['failed_count']} | {time.time()-t0:.1f}s"
     )
     if st["stale_codes"]:
         print("  stale:", st["stale_details"])

@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""100万模拟盘 —— 条件单执行引擎（v3 修复版）
+"""100万模拟盘 —— 威科夫 v6 条件单执行引擎（方案A，adaptive_12）。
 
-修复点：
-1. 幂等性：同日重复执行（account.last_date == today 且非 --force）不重复扣款、不重复累加 days、不重复写 trades.jsonl。
-2. 单独加载 sh000300 基准，快照中永远包含大盘背景。
-3. 修复 1R 保护同日顺序前瞻偏差：
+特性：
+1. 幂等性：同日重复执行（account.last_date == today 且非 --force）跳过重复记账。
+2. 高性能：仅加载 持仓 ∪ 昨日计划挂单 ∪ sh000300，无需重算 336 只全池。
+3. 零前视 1R 保护：
    - 先用上一日收盘生效的 stop 检查当日 low 是否触发止损；
-   - 未触发止损的情况下，再用当日 high 更新 highest 并检查是否触发 1R 保护（抬高 stop 并标记 protected_1r=True，次日生效）。
+   - 未触发止损的情况下，再用当日 high 更新 highest 并检查是否触发 1R 保护（抬高至 cost * 1.003，次日生效）。
 4. A 股真实撮合约束：
-   - E4 同时持仓上限 <= 2 只（代码层强制执行）；
+   - 最多同时持仓 MAX_POSITIONS = 5 只，单只上限 = 当前净值 * 20%（配合 plan_gen 的 HS300<MA60 0.5x 软缩放）；
    - 科创板（sh688xxx）最小买入单位 200 股，其余 100 股；
    - 一字涨停无法买入 / 一字跌停无法卖出；
-   - 统一佣金（万3，最低5元）+ 卖出印花税（万5），cash 与 pnl 口径完全一致。
+   - 统一佣金（万3，最低5元）+ 卖出印花税（万5）。
+5. 使用每单独立的自适应持有期 hold_days（adaptive_12，范围 5–25 日，默认 12 日）。
 """
 from __future__ import annotations
 
@@ -23,11 +24,13 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT))
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 from src.common.market_data import benchmark_code, read_csv_bars, universe_map
 from src.common.tz import sh_timestamp
-from src.wyckoff.scan_v5 import build_benchmark_regime, detect_shadow_signal, detect_v5_signal, prep_indicators
+from src.wyckoff.scan_v6 import build_benchmark_regime, prep_indicators
 
+SCANS_DIR = REPO_ROOT / "data" / "wyckoff" / "scans"
 SIM_DIR = REPO_ROOT / "data" / "wyckoff" / "paper"
 ACC_PATH = SIM_DIR / "account.json"
 PLANS_DIR = SIM_DIR / "plans"
@@ -38,8 +41,9 @@ SHADOWS_PATH = SIM_DIR / "shadows.jsonl"
 STATE_PATH = SIM_DIR / "latest_state.json"
 
 INIT_CASH = 1_000_000.0
-MAX_POSITIONS = 2
-MAX_PER_STOCK = 200_000.0
+MAX_POSITIONS = 5
+MAX_SLOT_FRAC = 0.20
+BREAKEVEN_BUF = 1.003
 
 
 def calc_buy_fee(gross: float) -> float:
@@ -52,10 +56,13 @@ def calc_sell_fee(gross: float) -> float:
 
 def is_locked_limit(r: dict[str, Any], limit_pct: float, side: str) -> bool:
     """Detect one-price limit-up (cannot buy) or limit-down (cannot sell)."""
-    one_price = abs(r["h"] - r["l"]) <= 1e-6 and abs(r["o"] - r["c"]) <= 1e-6
+    c = r["c"]
+    if c <= 0:
+        return False
+    one_price = (abs(r["h"] - r["l"]) / c <= 1e-4) and (abs(r["o"] - c) / c <= 1e-4)
     if not one_price:
         return False
-    thresh = limit_pct * 0.95
+    thresh = limit_pct * 0.90
     if side == "buy" and r["chg"] >= thresh:
         return True
     if side == "sell" and r["chg"] <= -thresh:
@@ -75,10 +82,42 @@ def load_account() -> dict[str, Any]:
 
 
 def bar_at(rows: list[dict[str, Any]], dt: str) -> tuple[int | None, dict[str, Any] | None]:
-    for i, r in enumerate(rows):
-        if r["date"] == dt:
-            return i, r
+    for i in range(len(rows) - 1, -1, -1):
+        if rows[i]["date"] == dt:
+            return i, rows[i]
     return None, None
+
+
+def _load_scan(dt: str) -> dict[str, Any]:
+    p = SCANS_DIR / f"{dt}.json"
+    if p.exists():
+        try:
+            return json.load(open(p, encoding="utf-8"))
+        except Exception:
+            pass
+    lp = SCANS_DIR / "latest.json"
+    if lp.exists():
+        try:
+            obj = json.load(open(lp, encoding="utf-8"))
+            if obj.get("date") == dt:
+                return obj
+        except Exception:
+            pass
+    return {}
+
+
+def _find_prev_plan(today: str, bench_dates: list[str]) -> dict[str, Any] | None:
+    if today in bench_dates:
+        prev_i = bench_dates.index(today) - 1
+        if prev_i >= 0:
+            pf = PLANS_DIR / f"{bench_dates[prev_i]}.json"
+            if pf.exists():
+                return json.load(open(pf, encoding="utf-8"))
+    # Fallback: most recent plan strictly before today
+    candidates = sorted(p for p in PLANS_DIR.glob("20??-??-??.json") if p.stem < today)
+    if candidates:
+        return json.load(open(candidates[-1], encoding="utf-8"))
+    return None
 
 
 def run(target_date: str | None = None, force: bool = False, init_only: bool = False) -> dict[str, Any]:
@@ -94,19 +133,13 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
 
     uni = universe_map()
     bench = benchmark_code()
-    data: dict[str, list[dict[str, Any]]] = {}
-    for code in uni:
-        rows = read_csv_bars(code, drop_intraday=True)
-        if len(rows) > 25:
-            prep_indicators(rows)
-            data[code] = rows
-
-    dates = sorted({r["date"] for rows in data.values() for r in rows})
-    if not dates:
-        raise RuntimeError("No market data available in data/market/")
-    today = target_date or dates[-1]
-    if today not in dates:
-        raise RuntimeError(f"Target date {today} not found in market data (latest={dates[-1]})")
+    bench_rows = read_csv_bars(bench, drop_intraday=True)
+    if not bench_rows:
+        raise RuntimeError(f"Benchmark {bench} missing in data/market/")
+    bench_dates = [r["date"] for r in bench_rows]
+    today = target_date or bench_dates[-1]
+    if today not in bench_dates:
+        raise RuntimeError(f"Target date {today} not found in {bench} data (latest={bench_dates[-1]})")
 
     a = load_account()
     if a.get("init_date") is None:
@@ -114,18 +147,30 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
         a["last_date"] = today
         save_account(a)
 
+    plan = _find_prev_plan(today, bench_dates)
+    need_codes = set(a.get("positions", {}).keys())
+    if plan:
+        for o in plan.get("orders", []):
+            if o.get("code") in uni:
+                need_codes.add(o["code"])
+
+    data: dict[str, list[dict[str, Any]]] = {}
+    for code in sorted(need_codes):
+        rows = read_csv_bars(code, drop_intraday=True)
+        if len(rows) > 20:
+            prep_indicators(rows)
+            data[code] = rows
+
     already_processed = (a.get("last_date") == today) and (not force)
     executed: list[dict[str, Any]] = []
 
     if already_processed:
         print(f"[paper_trade] {today} already processed (idempotent skip; use --force to rerun)")
     else:
-        prev_i = dates.index(today) - 1
-        prev = dates[prev_i] if prev_i >= 0 else None
+        # Estimate opening equity cap for single-stock limit
+        cur_nav_cap = max(float(a.get("nav", INIT_CASH)), float(a.get("cash", INIT_CASH))) * MAX_SLOT_FRAC * 1.01
 
         # ---------- 1. Execute prior day's conditional plan orders ----------
-        pf = PLANS_DIR / f"{prev}.json" if prev else None
-        plan = json.load(open(pf, encoding="utf-8")) if (pf and pf.exists()) else None
         if plan:
             for o in plan.get("orders", []):
                 code = o.get("code")
@@ -152,16 +197,16 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                     if code in a["positions"]:
                         continue
                     if len(a["positions"]) >= MAX_POSITIONS:
-                        continue  # E4 enforced in engine
+                        continue
                     if is_locked_limit(r, meta["limit_pct"], "buy"):
                         continue
                     stop = o.get("stop")
                     if stop is not None and stop >= o["price"]:
                         print(f"PLAN_ERR {code} stop {stop} >= price {o['price']}, skip", file=sys.stderr)
                         continue
-                    min_lot = meta["min_lot"]
-                    amt = min(float(o.get("amount") or 0), MAX_PER_STOCK)
-                    sh = int(amt / fill / 100) * 100
+                    min_lot = int(meta["min_lot"])
+                    amt = min(float(o.get("amount") or 0), cur_nav_cap)
+                    sh = int(amt / fill / min_lot) * min_lot
                     if sh < min_lot:
                         continue
                     gross = sh * fill
@@ -170,6 +215,7 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                     if total_cost > a["cash"]:
                         continue
                     a["cash"] -= total_cost
+                    hold_d = int(max(5, min(25, int(o.get("hold_days", 12)))))
                     a["positions"][code] = {
                         "shares": sh,
                         "cost": round(fill, 4),
@@ -181,8 +227,9 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                         "protected_1r": False,
                         "atr": round(float(r["atr"]), 4),
                         "highest": round(fill, 4),
-                        "hold": int(o.get("hold_days", 20)),
+                        "hold": hold_d,
                         "time_stop": o.get("time_stop"),
+                        "pool_tag": meta.get("pool_tag", ""),
                         "note": o.get("note", ""),
                     }
                     executed.append({
@@ -194,7 +241,7 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                 else:
                     pos = a["positions"].get(code)
                     if not pos or pos.get("entry_date") == today:
-                        continue  # T+1
+                        continue
                     if is_locked_limit(r, meta["limit_pct"], "sell"):
                         continue
                     sh = pos["shares"] if o.get("shares") in (None, "all") else min(int(o["shares"]), pos["shares"])
@@ -225,8 +272,9 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
             meta = uni[code]
             pos["days"] = int(pos.get("days", 0)) + 1
             pos["last_close"] = round(r["c"], 3)
-            # T+1: cannot sell on entry day
+            # T+1: cannot sell on entry day; record highest only
             if pos.get("entry_date") == today:
+                pos["highest"] = round(max(float(pos.get("highest", pos["cost"])), r["h"]), 4)
                 continue
 
             # (a) First check stop-loss active at start of day (from prior close)
@@ -243,14 +291,14 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                     "date": today, "code": code, "name": meta["name"], "side": "sell",
                     "shares": sh, "price": round(fill, 3), "gross": round(gross, 2),
                     "fee": round(fee, 2), "amount": round(net_proceeds, 2),
-                    "pnl": round(pnl, 2), "note": "止损单触发(1R保护)" if pos.get("protected_1r") else "止损单触发",
+                    "pnl": round(pnl, 2), "note": "止损单触发(1R保本)" if pos.get("protected_1r") else "止损单触发",
                     "type": "stop_loss",
                 })
                 del a["positions"][code]
                 continue
 
-            # (b) Holding period expiration -> close sell
-            if pos["days"] >= int(pos.get("hold", 20)) and not is_locked_limit(r, meta["limit_pct"], "sell"):
+            # (b) Adaptive holding period expiration -> close sell
+            if pos["days"] >= int(pos.get("hold", 12)) and not is_locked_limit(r, meta["limit_pct"], "sell"):
                 sh = pos["shares"]
                 fill = r["c"]
                 gross = sh * fill
@@ -262,7 +310,7 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                     "date": today, "code": code, "name": meta["name"], "side": "sell",
                     "shares": sh, "price": round(fill, 3), "gross": round(gross, 2),
                     "fee": round(fee, 2), "amount": round(net_proceeds, 2),
-                    "pnl": round(pnl, 2), "note": "持有到期", "type": "close_sell",
+                    "pnl": round(pnl, 2), "note": f"自适应持有到期({pos.get('hold', 12)}日)", "type": "close_sell",
                 })
                 del a["positions"][code]
                 continue
@@ -286,16 +334,15 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                 del a["positions"][code]
                 continue
 
-            # (d) AFTER exit checks, update highest & activate 1R trailing protection for NEXT trading day
-            if pos.get("init_stop") is not None and pos.get("atr"):
-                R = pos["cost"] - pos["init_stop"]
-                if R > 0:
-                    pos["highest"] = round(max(float(pos.get("highest", pos["cost"])), r["h"]), 4)
-                    if pos["highest"] >= pos["cost"] + R:
-                        ns = round(pos["cost"] + 0.2 * pos["atr"], 3)
-                        if ns > (pos.get("stop") or 0):
-                            pos["stop"] = ns
-                            pos["protected_1r"] = True
+            # (d) AFTER exit checks, update highest & arm 1R breakeven (cost * 1.003) for NEXT trading day
+            if pos.get("init_stop") is not None:
+                R = max(pos["cost"] - pos["init_stop"], pos["cost"] * 0.015)
+                pos["highest"] = round(max(float(pos.get("highest", pos["cost"])), r["h"]), 4)
+                if not pos.get("protected_1r") and pos["highest"] >= pos["cost"] + R:
+                    ns = round(pos["cost"] * BREAKEVEN_BUF, 3)
+                    if ns > (pos.get("stop") or 0):
+                        pos["stop"] = ns
+                        pos["protected_1r"] = True
 
     # ---------- 3. Valuation & NAV ----------
     mv = 0.0
@@ -309,9 +356,10 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
             "code": code, "name": uni[code]["name"], "shares": pos["shares"],
             "cost": round(pos["cost"], 3), "close": round(c, 3),
             "pnl_pct": round((c / pos["cost"] - 1) * 100, 2),
-            "mv": round(val, 2), "days": pos.get("days", 0), "hold": pos.get("hold", 20),
+            "mv": round(val, 2), "days": pos.get("days", 0), "hold": pos.get("hold", 12),
             "stop": pos.get("stop"), "init_stop": pos.get("init_stop"),
             "protected_1r": bool(pos.get("protected_1r", False)),
+            "pool_tag": pos.get("pool_tag") or uni[code].get("pool_tag", ""),
             "note": pos.get("note", ""),
         })
 
@@ -338,60 +386,42 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
             for e in executed:
                 fp.write(json.dumps(e, ensure_ascii=False) + "\n")
 
-    # ---------- 4. Snapshot + Shadows ----------
-    regime = build_benchmark_regime(bench, today)
-    S = [f"# 盘面快照 {today}", "", "## 指数", ""]
+    # ---------- 4. Snapshot + Shadows (reuse scan_v6 output) ----------
+    scan = _load_scan(today)
+    regime = scan.get("benchmark") or build_benchmark_regime(bench, today)[0]
+    breadth = scan.get("breadth_4line") or {}
+    sigs = scan.get("signals") or []
+    shadows = scan.get("shadows") or []
+    gps = scan.get("golden_pits") or []
+
+    S = [f"# 威科夫 v6 盘面快照 {today}", "", "## 指数与择时", ""]
     if regime.get("available"):
         S.append(
             f"- {regime['code']} 收 {regime['close']} ({regime['chg_pct']:+.2f}%) "
             f"MA20 {regime['ma20']} MA60 {regime['ma60']} MA200 {regime['ma200']}"
         )
-        S.append(f"- G2/G3 大盘背景：{regime['regime_label']}")
-    else:
-        S.append("- sh000300 数据缺失")
-
-    S += [
-        "", "## 标的", "",
-        "| code | 名称 | 收 | 涨跌% | 量比 | MA5 | MA20 | MA60 | MA200 | 20日高 | 20日低 | 60日高 | 60日低 | 收盘位 |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
-    ]
-    sigs: list[str] = []
-    shadows: list[dict[str, Any]] = []
-    for code, meta in uni.items():
-        if code not in data:
-            continue
-        rows = data[code]
-        i, r = bar_at(rows, today)
-        if i is None or r is None:
-            continue
-        h20 = max(x["h"] for x in rows[max(0, i - 19) : i + 1])
-        l20 = min(x["l"] for x in rows[max(0, i - 19) : i + 1])
-        h60 = max(x["h"] for x in rows[max(0, i - 59) : i + 1])
-        l60 = min(x["l"] for x in rows[max(0, i - 59) : i + 1])
-        fmt = lambda v: round(v, 2) if v is not None else ""
+        S.append(f"- 大盘背景：{regime['regime_label']}（仓位系数 {regime.get('regime_slot_scale', 1.0)}x）")
+    if breadth:
         S.append(
-            f"| {code} | {meta['name']} | {r['c']:.2f} | {r['chg']:+.2f} | {fmt(r['vr'])} | "
-            f"{fmt(r['ma5'])} | {fmt(r['ma20'])} | {fmt(r['ma60'])} | {fmt(r['ma200'])} | "
-            f"{h20:.2f} | {l20:.2f} | {h60:.2f} | {l60:.2f} | {r['cp']:.2f} |"
+            f"- 四线宽度（HS300）：Pos1={breadth.get('pos1')} Pos2={breadth.get('pos2')} "
+            f"Pos3={breadth.get('pos3')} Pos4={breadth.get('pos4')} | 比值={breadth.get('breadth_ratio')} "
+            f"5日Δ={breadth.get('delta_b5'):+d} | {breadth.get('label')}"
         )
-        sg = detect_v5_signal(rows, i)
-        if sg:
-            sigs.append(f"- {meta['name']}（{code}）{sg}")
-        else:
-            sh_txt, _ = detect_shadow_signal(rows, i)
-            if sh_txt:
-                shadows.append({"date": today, "code": code, "name": meta["name"], "sig": sh_txt, "close": round(r["c"], 2)})
 
-    S += ["", "## 今日 v5 信号", ""] + (sigs if sigs else ["无信号（A/B1 未触发）→ 下一交易日 orders 必须为空"])
-    S += ["", "## 影子信号（不交易，只记录）", ""] + (
-        [f"- {x['name']}（{x['code']}）{x['sig']} 收{x['close']}" for x in shadows] if shadows else ["无"]
-    )
-    S += ["", "## 账户", "", f"- 净值 {nav:,.2f}（{nav/INIT_CASH*100-100:+.2f}%）现金 {a['cash']:,.2f} 持仓 {len(a['positions'])} 只"]
+    S += ["", "## 今日 v6 通过信号（DistVeto + RS）", ""]
+    if sigs:
+        S += [f"- {x['name']}（{x['code']} · {x['pool_tag']}）{x['signal']} 持有{x['hold_days']}日 量比{x['vr']}" for x in sigs]
+    else:
+        S.append(f"无通过信号（拦截 {scan.get('vetoed_count', 0)} 只）")
 
+    if gps:
+        S += ["", "## 地量黄金坑影子（M2d，不交易仅观察）", ""]
+        S += [f"- {x['name']}（{x['code']}）收{x['close']} 量比{x['vr']}" for x in gps[:10]]
+
+    S += ["", "## 账户", "", f"- 净值 {nav:,.2f}（{nav/INIT_CASH*100-100:+.2f}%）现金 {a['cash']:,.2f} 持仓 {len(a['positions'])}/{MAX_POSITIONS} 只"]
     with open(SNAP_DIR / f"{today}.md", "w", encoding="utf-8") as fp:
         fp.write("\n".join(S) + "\n")
 
-    # Append shadow signals idempotently
     if shadows:
         seen = set()
         if SHADOWS_PATH.exists():
@@ -405,10 +435,13 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                     fp.write(json.dumps(x, ensure_ascii=False) + "\n")
 
     state = {
+        "version": "v6",
         "date": today,
         "updated_at": sh_timestamp(),
         "idempotent_skip": already_processed,
         "init_cash": INIT_CASH,
+        "max_positions": MAX_POSITIONS,
+        "regime_slot_scale": regime.get("regime_slot_scale", 1.0),
         "nav": nav,
         "return_pct": round(nav / INIT_CASH * 100 - 100, 2),
         "cash": a["cash"],
@@ -417,12 +450,13 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
         "positions": pos_rows,
         "executed_today": executed,
         "benchmark": regime,
+        "breadth_4line": breadth,
     }
     with open(STATE_PATH, "w", encoding="utf-8") as fp:
         json.dump(state, fp, ensure_ascii=False, indent=2)
 
     print(
-        f"【模拟盘 {today}】净值 {nav:,.2f}（{state['return_pct']:+.2f}%） "
+        f"【模拟盘 v6 {today}】净值 {nav:,.2f}（{state['return_pct']:+.2f}%） "
         f"现金 {a['cash']:,.2f} 持仓 {len(pos_rows)}/{MAX_POSITIONS} 只 "
         f"今日成交 {len(executed)} 笔"
     )

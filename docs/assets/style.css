@@ -68,7 +68,10 @@ select, input[type="search"] { background: var(--surface-2); color: var(--text);
 .down { color: var(--down); }
 
 .link-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px; padding: 0; }
-.filter-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.seg-btn { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.seg-btn:hover { color: var(--text); border-color: var(--accent); }
+.seg-btn.active { color: #fff; background: rgba(76, 141, 255, 0.28); border-color: var(--accent); }
 
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }

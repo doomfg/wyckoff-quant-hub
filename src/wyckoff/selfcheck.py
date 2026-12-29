@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""模拟盘每日自检（修复版）
+"""威科夫 v6 模拟盘每日自检。
 
-修复点：
-1. 修复 1R 保护冲突：当 protected_1r=True 且 init_stop < cost 时，允许 stop >= cost。
-2. 修复流程死锁：支持 --stage pre-plan / post-plan（默认 post-plan）。
-3. 校验科创板 200 股起买、E4 最多 2 仓、cash >= 0、nav 一致性、plans schema。
+校验项：
+1. 股票池为 336 只（HS300 ∪ Pool45）。
+2. 同时持仓 <= 5 只、cash >= 0、科创板 200 股起买。
+3. 持有期 hold 位于 [5, 25]（adaptive_12）。
+4. 1R 保本保护（protected_1r=True）允许 stop >= cost。
+5. nav.csv 与 account.json 一致性、plans/{today}.json schema 校验。
 """
 from __future__ import annotations
 
@@ -15,13 +17,15 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT))
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 from src.common.market_data import universe_map
 
 SIM_DIR = REPO_ROOT / "data" / "wyckoff" / "paper"
 ACC_PATH = SIM_DIR / "account.json"
 NAV_PATH = SIM_DIR / "nav.csv"
 PLANS_DIR = SIM_DIR / "plans"
+MAX_POSITIONS = 5
 
 
 def main() -> int:
@@ -31,8 +35,8 @@ def main() -> int:
 
     errs: list[str] = []
     uni = universe_map()
-    if len(uni) != 45:
-        errs.append(f"universe_45 数量 {len(uni)} != 45")
+    if len(uni) != 336:
+        errs.append(f"universe 数量 {len(uni)} != 336")
 
     a = json.load(open(ACC_PATH, encoding="utf-8"))
     today = a.get("last_date")
@@ -40,18 +44,21 @@ def main() -> int:
     if a["cash"] < -1e-2:
         errs.append(f"现金为负 {a['cash']}")
 
-    if len(a["positions"]) > 2:
-        errs.append(f"持仓数 {len(a['positions'])} 超过 E4 上限 2")
+    if len(a["positions"]) > MAX_POSITIONS:
+        errs.append(f"持仓数 {len(a['positions'])} 超过 v6 上限 {MAX_POSITIONS}")
 
     for c, p in a["positions"].items():
         if c not in uni:
-            errs.append(f"持仓 {c} 不在 universe_45")
+            errs.append(f"持仓 {c} 不在 336 股票池")
             continue
         sh = int(p["shares"])
         if sh % 100 != 0:
             errs.append(f"{c} 股数 {sh} 非100整数倍")
         if sh < uni[c]["min_lot"]:
             errs.append(f"{c} 股数 {sh} 低于最小买入单位 {uni[c]['min_lot']}")
+        hold_d = int(p.get("hold", 12))
+        if not (5 <= hold_d <= 25):
+            errs.append(f"{c} hold={hold_d} 超出 adaptive_12 范围 [5,25]")
         init_stop = p.get("init_stop")
         stop = p.get("stop")
         cost = p.get("cost", 0)
@@ -78,15 +85,19 @@ def main() -> int:
             if not isinstance(plan.get("orders"), list):
                 errs.append(f"plans/{today}.json orders 不是数组")
             for o in plan.get("orders", []):
-                if o.get("type") == "limit_buy" and o.get("stop", 0) >= o.get("price", 0):
-                    errs.append(f"plan 订单 {o.get('code')} 止损 >= 买价")
+                if o.get("type") == "limit_buy":
+                    if o.get("stop", 0) >= o.get("price", 0):
+                        errs.append(f"plan 订单 {o.get('code')} 止损 >= 买价")
+                    hd = int(o.get("hold_days", 12))
+                    if not (5 <= hd <= 25):
+                        errs.append(f"plan 订单 {o.get('code')} hold_days={hd} 超出 [5,25]")
 
     if errs:
         print("自检失败：")
         for e in errs:
             print("  -", e)
         return 1
-    print(f"自检通过 {today}（{stage}）：净值 {a.get('nav', 0):,.2f} 现金 {a['cash']:,.2f} 持仓 {len(a['positions'])} 只")
+    print(f"自检通过 {today}（{stage} · v6）：净值 {a.get('nav', 0):,.2f} 现金 {a['cash']:,.2f} 持仓 {len(a['positions'])}/{MAX_POSITIONS} 只")
     return 0
 
 

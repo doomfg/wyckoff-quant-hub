@@ -34,12 +34,12 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
 
-      - name: Update market data (45 stocks + HS300)
+      - name: Update market data (336 stocks: HS300 + Pool45)
         run: python src/common/market_data.py
 
-      - name: Run Wyckoff v5 scan, paper trading, plan & selfcheck
+      - name: Run Wyckoff v6 scan, paper trading, plan & selfcheck
         run: |
-          python src/wyckoff/scan_v5.py
+          python src/wyckoff/scan_v6.py
           python src/wyckoff/paper_trade.py
           python src/wyckoff/plan_gen.py
           python src/wyckoff/selfcheck.py --stage post-plan

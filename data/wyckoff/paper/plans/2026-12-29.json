@@ -1,0 +1,26 @@
+{
+  "version": "v6",
+  "date": "2026-12-29",
+  "for_date": "下一交易日",
+  "generated_at": "2026-12-29 16:35:02",
+  "regime_slot_scale": 0.5,
+  "max_positions": 5,
+  "gate": "v6 命中 1 信号（拦截 0），拟挂单 1 笔（余槽 5/5 · 0.5x降半仓(HS300<MA60)）",
+  "orders": [
+    {
+      "code": "sz000938",
+      "name": "紫光股份",
+      "pool_tag": "HS300",
+      "type": "limit_buy",
+      "price": 24.38,
+      "amount": 100000.0,
+      "stop": 22.15,
+      "hold_days": 14,
+      "rs_down_60_pct": -2.04,
+      "rv20_pct": 43.7,
+      "regime_slot_scale": 0.5,
+      "note": "A起涨点·HS300·14日"
+    }
+  ],
+  "text": "次日计划挂单：紫光股份(sz000938) 限价24.38 止损22.15 持有14日 金额100000"
+}
