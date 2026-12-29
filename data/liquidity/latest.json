@@ -1,19 +1,19 @@
 {
   "date": "2026-12-30",
-  "generated_at": "2026-12-30 01:30:21",
+  "generated_at": "2026-12-30 02:40:53",
   "us": {
     "date": "2026-12-30",
     "data_date": "2026-12-28",
-    "generated_at": "2026-12-30 01:29:50",
+    "generated_at": "2026-12-30 02:40:22",
     "overall_status": "warn",
     "overall_label": "边际偏紧/潜伏预警",
-    "summary": "Fed 净流动性 5.88T（周变动 -43B）｜准备金 2.95T｜TGA 0.88T｜ON RRP 0.8B。 SOFR 相对 IORB +7bp（SRF 余额 0.0B）。 关注预警环节：隔夜走廊、信用定价。",
+    "summary": "Fed 净流动性 5.88T（周变动 -43B）｜准备金 2.95T｜TGA 0.88T｜ON RRP 0.7B。 SOFR 相对 IORB +7bp（SRF 余额 0.0B）。 关注预警环节：隔夜走廊、信用定价。",
     "key": {
       "net_liq_t": 5.88,
       "net_liq_wow_b": -43.0,
       "reserves_t": 2.95,
       "tga_t": 0.877,
-      "rrp_b": 0.8,
+      "rrp_b": 0.7,
       "srf_b": 0.0,
       "sofr": 4.22,
       "iorb": 4.15,
@@ -95,11 +95,11 @@
         "stage": 1,
         "code": "ON_RRP",
         "name": "ON RRP 隔夜逆回购",
-        "value": "0.8 B$",
+        "value": "0.7 B$",
         "change": "0.001T",
         "status": "ok",
         "threshold": "低位0-0.3T；>0.5T 避险预警",
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "source": "NY Fed(日频)"
       },
       {
@@ -139,22 +139,22 @@
         "stage": 3,
         "code": "A2P2_CP",
         "name": "30D A2/P2 商票利差",
-        "value": "+0.42%",
-        "change": "利率 4.68% vs AA 4.26%",
+        "value": "+0.40%",
+        "change": "利率 4.69% vs AA 4.29%",
         "status": "ok",
         "threshold": "≤0.30% 正常；>0.50% 预警；>1.00% 警报",
-        "date": "2026-12-24",
+        "date": "2026-12-28",
         "source": "FRED A2P2−AA CP"
       },
       {
         "stage": 3,
         "code": "ABCP_30D",
         "name": "30D ABCP 利差 (AACPI)",
-        "value": "+0.19%",
-        "change": "利率 4.33% vs EFFR",
+        "value": "+0.20%",
+        "change": "利率 4.34% vs EFFR",
         "status": "ok",
         "threshold": "≤0.50% 正常；>0.60% 预警；>1.20% 警报",
-        "date": "2026-12-24",
+        "date": "2026-12-28",
         "source": "FRED ABCP−EFFR"
       },
       {
@@ -272,13 +272,13 @@
   "cn": {
     "date": "2026-12-30",
     "data_date": "2026-12-29",
-    "generated_at": "2026-12-30 01:30:21",
+    "generated_at": "2026-12-30 02:40:53",
     "overall_status": "ok",
     "overall_label": "中性",
     "disturbance_tags": [
       "季末跨季扰动"
     ],
-    "summary": "DR007 1.36%（相对隔夜逆回购 +11bp）｜FR007−FDR007 +3bp｜GC007 1.52%。提示：季末跨季扰动，单日波动勿误判政策转向。",
+    "summary": "DR007 1.36%（相对隔夜逆回购 +11bp）｜FR007−FDR007 +3bp。提示：季末跨季扰动，单日波动勿误判政策转向。",
     "key": {
       "omo_anchor": 1.25,
       "dr001": 1.2487,
@@ -287,9 +287,9 @@
       "fr007": 1.39,
       "fdr007": 1.36,
       "r_dr_bp": 3.0,
-      "gc001": 1.59,
-      "gc007": 1.52,
-      "gc_dr_bp": 16.4,
+      "gc001": null,
+      "gc007": null,
+      "gc_dr_bp": null,
       "ncd_1y_proxy": 1.4,
       "m1_yoy": 4.2,
       "m2_yoy": 7.1,
@@ -404,11 +404,11 @@
         "tier": "L3 货币市场",
         "code": "GC001_007",
         "name": "GC001 / GC007（交易所）",
-        "value": "1.59% / 1.52%",
-        "detail": "GC007−DR007 +16bp",
-        "status": "ok",
+        "value": "-",
+        "detail": "-",
+        "status": "na",
         "freq": "每交易日",
-        "source": "上交所 (2026-12-29)"
+        "source": "上交所 (-)"
       },
       {
         "tier": "L3 货币市场",
@@ -499,7 +499,7 @@
       "cfets_dr": "ok",
       "cfets_shibor": "ok",
       "repo_hist_cm": "ok",
-      "sse_gc": "ok",
+      "sse_gc": "err:HTTPError",
       "bond_aaa_1y": "ok",
       "money_supply": "ok",
       "new_loans": "ok",
@@ -511,7 +511,7 @@
   "data_health": {
     "us_ok": 31,
     "us_total": 31,
-    "cn_ok": 13,
+    "cn_ok": 12,
     "cn_total": 13,
     "errors": {}
   }
