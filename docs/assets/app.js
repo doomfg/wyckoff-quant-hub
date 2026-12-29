@@ -46,16 +46,23 @@
     const stale = Number(h.market_stale_count || 0);
     const failed = Number(h.market_failed_count || 0);
     const bmH = h.bottom_health || {};
+    const pa = h.policy_alerts || {};
     const bmWarn = Object.values(bmH).filter((v) => String(v).startsWith('err') || String(v).startsWith('fallback')).length;
+    const polWarn = pa.needs_review ? 1 : 0;
     const pill = $('healthPill');
-    if (stale === 0 && failed === 0 && bmWarn === 0) {
+    if (stale === 0 && failed === 0 && bmWarn === 0 && polWarn === 0) {
       pill.className = 'pill pill-ok';
       pill.textContent = `数据健康 · 行情 ${h.market_canonical_date || '-'}`;
+    } else if (stale === 0 && failed === 0 && bmWarn === 0 && polWarn === 1) {
+      pill.className = 'pill pill-warn';
+      const expN = (pa.expiring_soon || []).length;
+      pill.textContent = expN > 0 ? `政策库待复核 · ${expN}条临期` : `政策库超期未复核(${pa.review_age_days ?? '?'}天)`;
+      pill.title = `最近复核: ${pa.last_reviewed_at || '未知'} | 临期条目: ${expN}`;
     } else {
       pill.className = 'pill pill-warn';
       pill.textContent = `部分降级 · 滞后${stale} 失败${failed} 指标回退${bmWarn}`;
       const details = h.market_stale_details ? JSON.stringify(h.market_stale_details) : '';
-      pill.title = `滞后标的: ${details} | 底部模型状态: ${JSON.stringify(bmH)}`;
+      pill.title = `滞后标的: ${details} | 底部模型状态: ${JSON.stringify(bmH)} | 政策库: ${JSON.stringify(pa)}`;
     }
     $('footerMeta').textContent = `最近构建：${state.manifest?.generated_at || '-'} (Asia/Shanghai) · 行情最新日：${h.market_canonical_date || '-'}`;
   }
@@ -313,12 +320,18 @@
       </ul></div>`);
 
     const d3 = dims['政策方向']?.detail || {};
+    const pa = bm.policy_alerts || {};
+    const lprTxt = d3.lpr_1y != null ? `LPR 1Y ${d3.lpr_1y}% / 5Y ${d3.lpr_5y}%（最近降息：${esc(d3.last_lpr_cut || '无')}）` : 'LPR 待获取';
+    const expItems = pa.expiring_soon || [];
+    const alertHtml = (pa.needs_review || expItems.length)
+      ? `<div class="callout callout-warn" style="margin-top:8px">⚠️ <strong>政策库待复核</strong>（最近复核：${esc(pa.last_reviewed_at || '未知')}，距今 ${pa.review_age_days ?? '?'} 天）${expItems.length ? '<br>' + expItems.map((it) => `临期[${esc(it.type)}] ${esc(it.title)}（${it.days_left}天后到期：${esc(it.valid_until)}）`).join('<br>') : ''}</div>`
+      : '';
     cards.push(`
       <div class="card"><div class="card-head"><h2>③ 政策方向（定下限，${dims['政策方向']?.score}/${dims['政策方向']?.max}）</h2><span class="badge ${lightMeta(bm.lights?.['政策方向']).badge}">${bm.lights?.['政策方向']}</span></div>
       <ul class="detail-list">
-        <li>货币 ${d3.score_monetary}/8（最近降准：${esc(d3.last_rrr || '无')}）｜财政 ${d3.score_fiscal}/6｜资本市场 ${d3.score_capital}/6</li>
+        <li>货币 ${d3.score_monetary}/8（最近降准：${esc(d3.last_rrr || '无')}；${lprTxt}）｜财政 ${d3.score_fiscal}/6｜资本市场 ${d3.score_capital}/6</li>
         ${(d3.events || []).map((e) => `<li class="muted small">${esc(e)}</li>`).join('')}
-      </ul></div>`);
+      </ul>${alertHtml}</div>`);
 
     const d4 = dims['政策落地']?.detail || {};
     cards.push(`

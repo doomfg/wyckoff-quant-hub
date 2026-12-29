@@ -192,6 +192,7 @@ def build() -> dict[str, Any]:
             "market_failed_count": market_status.get("failed_count", 0),
             "market_stale_details": market_status.get("stale_details", {}),
             "bottom_health": (bm_latest or {}).get("data_health", {}),
+            "policy_alerts": (bm_latest or {}).get("policy_alerts", {}),
         },
     }
     with open(DOCS_DATA / "manifest.json", "w", encoding="utf-8") as fp:

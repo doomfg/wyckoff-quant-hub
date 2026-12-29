@@ -129,12 +129,12 @@ def months_improving(series: list[float]) -> int:
     return n
 
 
-def load_events() -> list[dict[str, Any]]:
+def load_policy_bundle() -> dict[str, Any]:
     p = BASE / "policy_events.json"
     try:
-        return json.load(open(p, encoding="utf-8")).get("events", [])
+        return json.load(open(p, encoding="utf-8"))
     except Exception:
-        return []
+        return {"events": [], "last_reviewed_at": None}
 
 
 def valid_events(events: list[dict[str, Any]], today: datetime.date) -> list[dict[str, Any]]:
@@ -148,6 +148,73 @@ def valid_events(events: list[dict[str, Any]], today: datetime.date) -> list[dic
         except Exception:
             continue
     return out
+
+
+def compute_policy_alerts(bundle: dict[str, Any], today: datetime.date) -> dict[str, Any]:
+    last_rev = bundle.get("last_reviewed_at")
+    age_days: int | None = None
+    if last_rev:
+        try:
+            age_days = (today - datetime.date.fromisoformat(str(last_rev)[:10])).days
+        except Exception:
+            age_days = None
+    expiring_soon = []
+    active_count = 0
+    for e in bundle.get("events", []):
+        try:
+            d = datetime.date.fromisoformat(e["date"])
+            vu = datetime.date.fromisoformat(e.get("valid_until") or e["date"])
+            if d <= today <= vu:
+                active_count += 1
+                days_left = (vu - today).days
+                if 0 <= days_left <= 14:
+                    expiring_soon.append({
+                        "title": e["title"],
+                        "type": e["type"],
+                        "valid_until": str(vu),
+                        "days_left": days_left,
+                    })
+        except Exception:
+            continue
+    return {
+        "last_reviewed_at": last_rev,
+        "review_age_days": age_days,
+        "active_count": active_count,
+        "expiring_soon": expiring_soon,
+        "needs_review": (age_days is None) or (age_days > 14) or (len(expiring_soon) > 0),
+    }
+
+
+def fetch_lpr_status() -> dict[str, Any]:
+    """Fetch LPR history from akshare interest_rate_lpr_em() and detect latest cut date."""
+    import akshare as ak
+    df = ak.interest_rate_lpr_em()
+    df = df.sort_values("日期").reset_index(drop=True)
+    last_cut: str | None = None
+    prev_1y: float | None = None
+    prev_5y: float | None = None
+    lpr_1y: float | None = None
+    lpr_5y: float | None = None
+    lpr_date: str | None = None
+    for _, row in df.iterrows():
+        dt = str(row["日期"])[:10]
+        try:
+            v1 = float(row["1年期LPR"]) if row["1年期LPR"] is not None else None
+            v5 = float(row["5年期以上LPR"]) if row["5年期以上LPR"] is not None else None
+        except Exception:
+            continue
+        if (prev_1y is not None and v1 is not None and v1 < prev_1y - 1e-6) or (
+            prev_5y is not None and v5 is not None and v5 < prev_5y - 1e-6
+        ):
+            last_cut = dt
+        if v1 is not None:
+            prev_1y = v1
+            lpr_1y = v1
+        if v5 is not None:
+            prev_5y = v5
+            lpr_5y = v5
+        lpr_date = dt
+    return {"lpr_date": lpr_date, "lpr_1y": lpr_1y, "lpr_5y": lpr_5y, "last_lpr_cut": last_cut}
 
 
 def run(strict_date: bool = False) -> int:
@@ -259,7 +326,9 @@ def run(strict_date: bool = False) -> int:
     dim2 = s_ppi_up + s_ppi_lv + s_rev + s_inv + s_pmi_lv + s_pmi_up
 
     # ============ ③ 政策方向 20 ============
-    ev = valid_events(load_events(), today)
+    policy_bundle = load_policy_bundle()
+    ev = valid_events(policy_bundle.get("events", []), today)
+    policy_alerts = compute_policy_alerts(policy_bundle, today)
     s_mon = 0.0
     last_rr = None
     if rrrows:
@@ -269,9 +338,20 @@ def run(strict_date: bool = False) -> int:
             last_rr = None
     if last_rr and (today - last_rr).days <= 180:
         s_mon += 4
-    mon_events = [e for e in ev if e["type"] == "货币"]
-    if any("降息" in e["title"] or "LPR" in e["title"] for e in mon_events):
-        s_mon += 4
+
+    lpr_info: dict[str, Any] = {"lpr_date": None, "lpr_1y": None, "lpr_5y": None, "last_lpr_cut": None}
+    try:
+        lpr_info = fetch_lpr_status()
+        health["lpr"] = "ok"
+        if lpr_info["last_lpr_cut"]:
+            cut_dt = datetime.date.fromisoformat(lpr_info["last_lpr_cut"])
+            if (today - cut_dt).days <= 180:
+                s_mon += 4
+    except Exception as e:
+        health["lpr"] = f"fallback({type(e).__name__})"
+        mon_events = [e_item for e_item in ev if e_item["type"] == "货币"]
+        if any("降息" in e_item["title"] or "LPR" in e_item["title"] for e_item in mon_events):
+            s_mon += 4
     s_mon = min(s_mon, 8)
     s_fis = min(6, sum(e["score"] for e in ev if e["type"] == "财政"))
     s_cap = min(6, sum(e["score"] for e in ev if e["type"] == "资本市场"))
@@ -410,6 +490,7 @@ def run(strict_date: bool = False) -> int:
         "action": action,
         "lights": lights,
         "data_health": health,
+        "policy_alerts": policy_alerts,
         "dimensions": {
             "信贷": {
                 "score": round(dim1, 1), "max": 25,
@@ -439,6 +520,8 @@ def run(strict_date: bool = False) -> int:
                 "detail": {
                     "score_monetary": s_mon, "score_fiscal": s_fis,
                     "score_capital": s_cap, "last_rrr": str(last_rr) if last_rr else None,
+                    "lpr_1y": lpr_info.get("lpr_1y"), "lpr_5y": lpr_info.get("lpr_5y"),
+                    "lpr_date": lpr_info.get("lpr_date"), "last_lpr_cut": lpr_info.get("last_lpr_cut"),
                     "events": [e["title"] for e in ev],
                 },
             },
@@ -538,8 +621,12 @@ def render(r: dict[str, Any], today: datetime.date) -> str:
     L.append("")
     x = d["政策方向"]["detail"]
     has_rr = bool(x["last_rrr"] and (today - datetime.date.fromisoformat(x["last_rrr"])).days <= 180)
+    lpr_txt = f"LPR 1Y {x['lpr_1y']}% / 5Y {x['lpr_5y']}%（最近降息：{x['last_lpr_cut'] or '无'}）" if x.get("lpr_1y") is not None else "LPR 待获取"
     L.append("## ③ 政策方向（定下限，20分）")
-    L.append(f"- 货币 {x['score_monetary']}/8（近180天降准：{'有' if has_rr else '无'}）｜财政 {x['score_fiscal']}/6｜资本市场 {x['score_capital']}/6")
+    L.append(f"- 货币 {x['score_monetary']}/8（近180天降准：{'有' if has_rr else '无'}；{lpr_txt}）｜财政 {x['score_fiscal']}/6｜资本市场 {x['score_capital']}/6")
+    pa = r.get("policy_alerts") or {}
+    if pa.get("expiring_soon"):
+        L.append(f"- ⚠️ 政策库即将过期 {len(pa['expiring_soon'])} 条（最近复核：{pa.get('last_reviewed_at')}）")
     for e in x["events"]:
         L.append(f"  - {e}")
     L.append("")

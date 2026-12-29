@@ -1,4 +1,5 @@
 {
+  "last_reviewed_at": "2026-12-29",
   "events": [
     {
       "date": "2026-01-21",
@@ -26,7 +27,37 @@
       "score": 2,
       "direct": 1,
       "source": "央视网/界面新闻2026-11-20"
+    },
+    {
+      "date": "2026-11-02",
+      "valid_until": "2027-11-02",
+      "type": "资本市场",
+      "title": "央行会同金监总局、证监会：股票回购增持再贷款转为长期制度性安排且利率下调25bp至1.0%，并开展第三期互换便利(SFISF)操作（申报超1000亿元）",
+      "score": 5,
+      "direct": 3,
+      "source": "中国人民银行/联合早报/香港电台 2026-11-02",
+      "source_url": "https://www.zaobao.com.sg/news/china/story20261102-9935601"
+    },
+    {
+      "date": "2026-12-10",
+      "valid_until": "2027-06-30",
+      "type": "货币",
+      "title": "中央经济工作会议明确2027年继续实施适度宽松的货币政策，综合运用降准降息等多种工具保持流动性充裕",
+      "score": 2,
+      "direct": 1,
+      "source": "中央经济工作会议 2026-12-10",
+      "source_url": "http://www.cppcc.gov.cn/zxxw/yw/tpyw/202612/t20261211_910287.html"
+    },
+    {
+      "date": "2026-12-25",
+      "valid_until": "2027-12-31",
+      "type": "财政",
+      "title": "2026年中央经济工作会议及全国财政工作会议部署2027年实施更加积极财政政策，优化延续扩大内需与“两新”以旧换新政策（待两会明确赤字与特别国债额度）",
+      "score": 4,
+      "direct": 2,
+      "source": "中华人民共和国财政部 2026-12-25",
+      "source_url": "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/202612/t20261225_4007323.htm"
     }
   ],
-  "notes": "仅收录已核实、有公开来源的政策事件；未收录资本市场类事件（无确证新增工具），该子项按0分计。降准/降息由脚本自动从东方财富央行降准表与LPR公开数据判定。"
+  "notes": "仅收录已核实、有公开来源的重大政策事件。降准由东财降准表自动判定，降息/LPR由akshare interest_rate_lpr_em()自动判定。主观政策条目由 Antigravity Cloud Automation 每周复核并提 PR 合入。"
 }

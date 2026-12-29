@@ -5,17 +5,17 @@
     "close": 3899.96,
     "pe": 13.04
   },
-  "total": 42.9,
-  "total_capped": 42.9,
-  "cap_note": "顺序闸门：信贷未亮（5/25，阈值12）→ 方向未定，总分上限60；政策方向未亮（6/20，阈值10）→ 总分上限75（当前总分42.9未触及上限）",
-  "level": "未共振·非底部",
-  "action": "防守：方向未定，情绪极端只改善赔率，不解决方向",
+  "total": 48.5,
+  "total_capped": 48.5,
+  "cap_note": "顺序闸门：信贷未亮（5/25，阈值12）→ 方向未定，总分上限60（当前总分48.5未触及上限）",
+  "level": "部分改善·观察",
+  "action": "观望：仅有局部维度改善，不构成底部判断",
   "lights": {
     "信贷": "灭",
     "周期": "半亮",
-    "政策方向": "灭",
+    "政策方向": "半亮",
     "政策落地": "半亮",
-    "情绪": "亮"
+    "情绪": "半亮"
   },
   "data_health": {
     "csi300": "ok",
@@ -27,10 +27,31 @@
     "margin": "ok",
     "household_loan": "ok(202611)",
     "industry": "ok(202611)",
+    "lpr": "ok",
     "below_net_asset": "ok",
     "fund_issuance": "ok",
     "erp": "ok",
     "updown": "ok"
+  },
+  "policy_alerts": {
+    "last_reviewed_at": "2026-12-29",
+    "review_age_days": 0,
+    "active_count": 6,
+    "expiring_soon": [
+      {
+        "title": "发行超长期特别国债1.3万亿元，其中2500-3000亿元支持消费品以旧换新",
+        "type": "财政",
+        "valid_until": "2026-12-31",
+        "days_left": 2
+      },
+      {
+        "title": "个人消费贷款贴息1个百分点、服务业经营主体贷款贴息扩围，政策延续至2026年底",
+        "type": "财政",
+        "valid_until": "2026-12-31",
+        "days_left": 2
+      }
+    ],
+    "needs_review": true
   },
   "dimensions": {
     "信贷": {
@@ -75,38 +96,45 @@
       }
     },
     "政策方向": {
-      "score": 6.0,
+      "score": 11.0,
       "max": 20,
       "detail": {
         "score_monetary": 0.0,
         "score_fiscal": 6,
-        "score_capital": 0,
+        "score_capital": 5,
         "last_rrr": "2025-05-07",
+        "lpr_1y": 3.0,
+        "lpr_5y": 3.5,
+        "lpr_date": "2026-12-21",
+        "last_lpr_cut": "2025-05-20",
         "events": [
           "发行超长期特别国债1.3万亿元，其中2500-3000亿元支持消费品以旧换新",
           "个人消费贷款贴息1个百分点、服务业经营主体贷款贴息扩围，政策延续至2026年底",
-          "央行改为每日开展固定利率隔夜逆回购招标（利率1.25%），7天逆回购改为多重价位中标"
+          "央行改为每日开展固定利率隔夜逆回购招标（利率1.25%），7天逆回购改为多重价位中标",
+          "央行会同金监总局、证监会：股票回购增持再贷款转为长期制度性安排且利率下调25bp至1.0%，并开展第三期互换便利(SFISF)操作（申报超1000亿元）",
+          "中央经济工作会议明确2027年继续实施适度宽松的货币政策，综合运用降准降息等多种工具保持流动性充裕",
+          "2026年中央经济工作会议及全国财政工作会议部署2027年实施更加积极财政政策，优化延续扩大内需与“两新”以旧换新政策（待两会明确赤字与特别国债额度）"
         ]
       }
     },
     "政策落地": {
-      "score": 5.4,
+      "score": 7.0,
       "max": 11,
       "detail": {
-        "score_direct": 5.4,
+        "score_direct": 7.0,
         "score_transmit": 0,
         "m1_m2_gap": -2.9
       }
     },
     "情绪": {
-      "score": 17,
+      "score": 16,
       "max": 24,
       "detail": {
         "below_net_asset_ratio": 12.46,
         "score_bn": 4,
         "amount_ratio": 0.71,
         "score_amount": 3,
-        "fund_recent_month_yi": 323.0,
+        "fund_recent_month_yi": 325.1,
         "fund_pct36m": 0.0,
         "score_fund": 4,
         "erp": 6.12,
@@ -114,12 +142,12 @@
         "score_erp": 3,
         "margin_chg20": -0.53,
         "score_margin": 2,
-        "up_ratio": 0.603,
-        "score_updown": 1
+        "up_ratio": 0.652,
+        "score_updown": 0
       }
     }
   },
-  "generated_at": "2026-12-29 14:37:51",
+  "generated_at": "2026-12-29 15:02:42",
   "prev_date": "2026-12-25",
   "prev_total": 41.9
 }

@@ -1,5 +1,7 @@
-# Raw copyrighted books (local research only)
+# Raw copyrighted books & large local research datasets (never commit)
 research/books_raw/
+research/books_text/
+research/data_hs300/
 
 # Python artifacts
 __pycache__/

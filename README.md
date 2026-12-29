@@ -18,9 +18,12 @@
 - `data/`：历史与每日输出数据（由 GitHub Actions 自动更新提交）
 - `research/`：原著审计与历史基线文档（不含原著正文，`research/books_raw/` 已 gitignore）
 
-## 自动化
+## 自动化（混合架构 · 零第三方 LLM API 费用）
 
-- `.github/workflows/daily_pipeline.yml`：工作日北京时间 17:30 与 19:00 自动执行三大任务并更新 Pages
-- `.github/workflows/monthly_macro.yml`：每月 15 日与 28 日自动抓取央行/统计局月度宏观数据
+- **GitHub Actions（客观高频层）**：
+  - `.github/workflows/daily_pipeline.yml`：工作日北京时间 17:30 与 19:00 自动执行三大任务（含底部模型 LPR 自动降息检测）并更新 Pages
+  - `.github/workflows/monthly_macro.yml`：每月 15 日与 28 日自动抓取央行/统计局月度宏观数据
+- **Antigravity Cloud Automations（主观低频层）**：
+  - 模板见 [`docs/AUTOMATION_PROMPTS.md`](docs/AUTOMATION_PROMPTS.md)：每周日联网复核 `data/bottom/policy_events.json` 及漏抓宏观数据并提交 Pull Request，人工确认 Merge 后自动生效；季报后按需复核 `config/watchlist_tech.json`。
 
 *仅作量化研究与技术参考，不构成投资建议。*

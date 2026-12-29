@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29 14:37:51",
+  "generated_at": "2026-12-29 15:02:45",
   "timezone": "Asia/Shanghai",
   "dates": {
     "all": [
@@ -79,10 +79,31 @@
       "margin": "ok",
       "household_loan": "ok(202611)",
       "industry": "ok(202611)",
+      "lpr": "ok",
       "below_net_asset": "ok",
       "fund_issuance": "ok",
       "erp": "ok",
       "updown": "ok"
+    },
+    "policy_alerts": {
+      "last_reviewed_at": "2026-12-29",
+      "review_age_days": 0,
+      "active_count": 6,
+      "expiring_soon": [
+        {
+          "title": "发行超长期特别国债1.3万亿元，其中2500-3000亿元支持消费品以旧换新",
+          "type": "财政",
+          "valid_until": "2026-12-31",
+          "days_left": 2
+        },
+        {
+          "title": "个人消费贷款贴息1个百分点、服务业经营主体贷款贴息扩围，政策延续至2026年底",
+          "type": "财政",
+          "valid_until": "2026-12-31",
+          "days_left": 2
+        }
+      ],
+      "needs_review": true
     }
   }
 }
