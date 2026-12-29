@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29 14:35:22",
+  "generated_at": "2026-12-29 14:37:51",
   "timezone": "Asia/Shanghai",
   "dates": {
     "all": [
@@ -64,7 +64,7 @@
   },
   "data_health": {
     "market_canonical_date": "2026-12-28",
-    "market_updated_at": "2026-12-29 14:34:17",
+    "market_updated_at": "2026-12-29 14:37:19",
     "market_total": 46,
     "market_stale_count": 0,
     "market_failed_count": 0,
