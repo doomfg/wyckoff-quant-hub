@@ -1,9 +1,9 @@
 {
-  "date": "2026-12-28",
+  "date": "2026-12-29",
   "index": {
     "name": "沪深300",
-    "close": 3899.96,
-    "pe": 13.04
+    "close": 3912.01,
+    "pe": 13.08
   },
   "total": 46.5,
   "total_capped": 46.5,
@@ -136,13 +136,13 @@
       "detail": {
         "below_net_asset_ratio": 12.46,
         "score_bn": 4,
-        "amount_ratio": 0.71,
+        "amount_ratio": 0.75,
         "score_amount": 3,
         "fund_recent_month_yi": 325.8,
         "fund_pct36m": 0.0,
         "score_fund": 4,
-        "erp": 6.12,
-        "erp_pct10y": 85.6,
+        "erp": 6.11,
+        "erp_pct10y": 85.1,
         "score_erp": 3,
         "margin_chg20": -0.53,
         "score_margin": 2,
@@ -151,7 +151,7 @@
       }
     }
   },
-  "generated_at": "2026-12-29 17:33:42",
-  "prev_date": "2026-12-25",
-  "prev_total": 41.9
+  "generated_at": "2026-12-29 22:58:10",
+  "prev_date": "2026-12-28",
+  "prev_total": 46.5
 }
