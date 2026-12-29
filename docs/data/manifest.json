@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29 17:31:21",
+  "generated_at": "2026-12-29 17:34:32",
   "timezone": "Asia/Shanghai",
   "wyckoff_version": "v6",
   "dates": {
@@ -70,7 +70,7 @@
   },
   "data_health": {
     "market_canonical_date": "2026-12-29",
-    "market_updated_at": "2026-12-29 16:37:05",
+    "market_updated_at": "2026-12-29 17:32:58",
     "market_total": 337,
     "market_stale_count": 0,
     "market_failed_count": 0,
@@ -94,10 +94,10 @@
     "policy_alerts": {
       "last_reviewed_at": "2026-12-29",
       "review_age_days": 0,
-      "active_count": 6,
+      "active_count": 10,
       "expiring_soon": [
         {
-          "title": "发行超长期特别国债1.3万亿元，其中2500-3000亿元支持消费品以旧换新",
+          "title": "发行超长期特别国债1.3万亿元，其中2500亿元支持消费品以旧换新（资金已全部下达、全年发行收官）",
           "type": "财政",
           "valid_until": "2026-12-31",
           "days_left": 2

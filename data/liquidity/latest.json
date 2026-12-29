@@ -1,10 +1,10 @@
 {
   "date": "2026-12-29",
-  "generated_at": "2026-12-29 17:31:10",
+  "generated_at": "2026-12-29 17:34:31",
   "us": {
     "date": "2026-12-29",
     "data_date": "2026-12-24",
-    "generated_at": "2026-12-29 17:30:39",
+    "generated_at": "2026-12-29 17:33:55",
     "overall_status": "warn",
     "overall_label": "边际偏紧/潜伏预警",
     "summary": "Fed 净流动性 5.88T（周变动 -24B）｜准备金 2.95T｜TGA 0.88T｜ON RRP 0.8B。 SOFR 相对 IORB +7bp（SRF 余额 0.0B）。 关注预警环节：隔夜走廊、信用定价。",
@@ -272,7 +272,7 @@
   "cn": {
     "date": "2026-12-29",
     "data_date": "2026-12-29",
-    "generated_at": "2026-12-29 17:31:10",
+    "generated_at": "2026-12-29 17:34:31",
     "overall_status": "ok",
     "overall_label": "中性",
     "disturbance_tags": [
@@ -290,7 +290,7 @@
       "gc001": 1.59,
       "gc007": 1.52,
       "gc_dr_bp": 16.4,
-      "ncd_1y_proxy": 1.4013,
+      "ncd_1y_proxy": 1.4,
       "m1_yoy": 4.2,
       "m2_yoy": 7.1,
       "cn10y": 1.5456,
@@ -425,10 +425,10 @@
         "code": "NCD_PROXY",
         "name": "AAA商行债1Y [代理 NCD]",
         "value": "1.40%",
-        "detail": "较DR007利差 +5bp",
+        "detail": "较DR007利差 +4bp",
         "status": "ok",
         "freq": "每交易日",
-        "source": "中债 (2026-12-28)"
+        "source": "中债 (2026-12-29)"
       },
       {
         "tier": "L4 银行负债",
