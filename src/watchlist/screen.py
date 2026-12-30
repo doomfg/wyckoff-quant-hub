@@ -32,6 +32,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+from src.common.json_utils import dump_json, should_update_latest
 from src.common.tz import sh_timestamp, sh_today, sh_today_str
 
 CONFIG_PATH = REPO_ROOT / "config" / "watchlist_tech.json"
@@ -1421,9 +1422,10 @@ def run(target_date: str | None = None, print_only: bool = False) -> int:
         return 0
 
     with open(OUT_DIR / f"{dt}.json", "w", encoding="utf-8") as fp:
-        json.dump(payload, fp, ensure_ascii=False, indent=2)
-    with open(OUT_DIR / "latest.json", "w", encoding="utf-8") as fp:
-        json.dump(payload, fp, ensure_ascii=False, indent=2)
+        dump_json(payload, fp, ensure_ascii=False, indent=2)
+    if should_update_latest(OUT_DIR / "latest.json", dt, target_date):
+        with open(OUT_DIR / "latest.json", "w", encoding="utf-8") as fp:
+            dump_json(payload, fp, ensure_ascii=False, indent=2)
     with open(OUT_DIR / f"{dt}.md", "w", encoding="utf-8") as fp:
         fp.write(md)
     print(

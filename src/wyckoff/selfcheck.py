@@ -19,7 +19,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-from src.common.market_data import universe_map
+from src.common.market_data import load_status, load_universe, universe_map
 
 SIM_DIR = REPO_ROOT / "data" / "wyckoff" / "paper"
 ACC_PATH = SIM_DIR / "account.json"
@@ -36,11 +36,17 @@ def main() -> int:
         stage = sys.argv[sys.argv.index("--stage") + 1]
 
     errs: list[str] = []
+    u_meta = load_universe()
     uni = universe_map()
-    if len(uni) != 336:
-        errs.append(f"universe 数量 {len(uni)} != 336")
+    if u_meta.get("hs300_count") != 300:
+        errs.append(f"HS300 成分股数量 {u_meta.get('hs300_count')} != 300")
+    if u_meta.get("pool45_count") != 45:
+        errs.append(f"Pool45 数量 {u_meta.get('pool45_count')} != 45")
+    if not (300 <= len(uni) <= 345):
+        errs.append(f"universe 数量 {len(uni)} 超出预期范围 [300,345]")
 
-    a = json.load(open(ACC_PATH, encoding="utf-8"))
+    with open(ACC_PATH, encoding="utf-8") as fp:
+        a = json.load(fp)
     today = a.get("last_date")
 
     if a["cash"] < -1e-2:
@@ -50,14 +56,12 @@ def main() -> int:
         errs.append(f"持仓数 {len(a['positions'])} 超过 v6 上限 {MAX_POSITIONS}")
 
     for c, p in a["positions"].items():
-        if c not in uni:
-            errs.append(f"持仓 {c} 不在 336 股票池")
-            continue
         sh = int(p["shares"])
         if sh % 100 != 0:
             errs.append(f"{c} 股数 {sh} 非100整数倍")
-        if sh < uni[c]["min_lot"]:
-            errs.append(f"{c} 股数 {sh} 低于最小买入单位 {uni[c]['min_lot']}")
+        min_lot = uni[c]["min_lot"] if c in uni else int(p.get("min_lot", 200 if c.startswith("sh688") else 100))
+        if sh < min_lot:
+            errs.append(f"{c} 股数 {sh} 低于最小买入单位 {min_lot}")
         hold_d = int(p.get("hold", 12))
         if not (5 <= hold_d <= 25):
             errs.append(f"{c} hold={hold_d} 超出 adaptive_12 范围 [5,25]")
@@ -135,16 +139,33 @@ def main() -> int:
         if not pf.exists():
             errs.append(f"缺 plans/{today}.json")
         else:
-            plan = json.load(open(pf, encoding="utf-8"))
+            with open(pf, encoding="utf-8") as fp:
+                plan = json.load(fp)
             if not isinstance(plan.get("orders"), list):
                 errs.append(f"plans/{today}.json orders 不是数组")
             for o in plan.get("orders", []):
                 if o.get("type") == "limit_buy":
-                    if o.get("stop", 0) >= o.get("price", 0):
+                    o_stop = o.get("stop")
+                    o_price = o.get("price")
+                    if o_stop is None or o_price is None:
+                        errs.append(f"plan 订单 {o.get('code')} 缺 stop 或 price")
+                    elif o_stop >= o_price:
                         errs.append(f"plan 订单 {o.get('code')} 止损 >= 买价")
                     hd = int(o.get("hold_days", 12))
                     if not (5 <= hd <= 25):
                         errs.append(f"plan 订单 {o.get('code')} hold_days={hd} 超出 [5,25]")
+
+    st = load_status()
+    total_cnt = int(st.get("total_count") or 0)
+    if total_cnt > 0:
+        failed_codes = st.get("failed_codes") or {}
+        failed_cnt = int(st.get("failed_count") or len(failed_codes))
+        max_fail = max(5, int(0.03 * total_cnt))
+        if failed_cnt > max_fail:
+            errs.append(f"行情更新失败 {failed_cnt}/{total_cnt} 超过阈值 {max_fail}")
+        bad_pos = sorted(c for c in a["positions"] if c in failed_codes)
+        if bad_pos:
+            errs.append(f"持仓标的行情更新失败: {bad_pos}")
 
     if errs:
         print("自检失败：")

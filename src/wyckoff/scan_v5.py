@@ -26,6 +26,7 @@ from src.common.market_data import (
     universe_map,
     update_all,
 )
+from src.common.json_utils import dump_json, should_update_latest
 from src.common.tz import is_market_closed_sh, is_weekday_sh, sh_timestamp, sh_today_str
 
 SCANS_DIR = REPO_ROOT / "data" / "wyckoff" / "scans"
@@ -218,9 +219,10 @@ def run(do_update: bool = False, target_date: str | None = None) -> dict[str, An
     }
 
     with open(SCANS_DIR / f"{canonical_date}.json", "w", encoding="utf-8") as fp:
-        json.dump(result, fp, ensure_ascii=False, indent=2)
-    with open(SCANS_DIR / "latest.json", "w", encoding="utf-8") as fp:
-        json.dump(result, fp, ensure_ascii=False, indent=2)
+        dump_json(result, fp, ensure_ascii=False, indent=2)
+    if should_update_latest(SCANS_DIR / "latest.json", canonical_date, target_date):
+        with open(SCANS_DIR / "latest.json", "w", encoding="utf-8") as fp:
+            dump_json(result, fp, ensure_ascii=False, indent=2)
 
     print(
         f"[wyckoff_scan_v5] {canonical_date} | scanned={result['scanned_count']}/{result['universe_size']} "

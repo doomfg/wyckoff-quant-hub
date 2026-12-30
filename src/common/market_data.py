@@ -28,12 +28,14 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+from src.common.json_utils import dump_json
 from src.common.tz import is_market_closed_sh, sh_timestamp, sh_today, sh_today_str
 
 CONFIG_UNIVERSE_45 = REPO_ROOT / "config" / "universe_45.json"
 CONFIG_UNIVERSE_HS300 = REPO_ROOT / "config" / "universe_hs300.json"
 MARKET_DIR = REPO_ROOT / "data" / "market"
 STATUS_FILE = MARKET_DIR / "_update_status.json"
+QFQ_ADJ_FILE = MARKET_DIR / "_qfq_adjustments.json"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
 
 
@@ -303,6 +305,25 @@ def _has_qfq_seam(old_rows: list[dict[str, Any]], new_rows: list[tuple[str, floa
     return False
 
 
+def _compute_qfq_ratio(
+    old_rows: list[dict[str, Any]],
+    new_rows: list[tuple[str, float, float, float, float, float]],
+    tol: float = 0.0005,
+) -> tuple[str, float, float, float] | None:
+    """Compute (ref_date, new_c / old_c, old_c, new_c) on the latest overlapping date when a qfq seam occurred."""
+    if not old_rows or not new_rows:
+        return None
+    old_map = {r["date"]: float(r["c"]) for r in old_rows if r.get("c", 0) > 0}
+    overlaps = [(d, old_map[d], float(c)) for d, _, c, _, _, _ in new_rows if d in old_map and c > 0]
+    if not overlaps:
+        return None
+    d_ref, old_c, new_c = max(overlaps, key=lambda x: x[0])
+    ratio = new_c / old_c
+    if abs(ratio - 1.0) <= tol or not (0.05 < ratio < 20.0):
+        return None
+    return d_ref, round(ratio, 8), round(old_c, 4), round(new_c, 4)
+
+
 def _ensure_unit_alignment(old_rows: list[dict[str, Any]], new_rows: list[tuple[str, float, float, float, float, float]]) -> bool:
     """Detect if old CSV volume unit matches new volume unit."""
     if not old_rows or not new_rows:
@@ -352,9 +373,10 @@ def _update_one(
         if not market_closed:
             new_short = [r for r in new_short if r[0] < today_s]
 
+        has_seam = _has_qfq_seam(old, new_short)
         need_full = (
             (not old)
-            or _has_qfq_seam(old, new_short)
+            or has_seam
             or (not _ensure_unit_alignment(old, new_short))
             or _has_corrupted_history(old, code, is_index=is_idx)
         )
@@ -379,6 +401,24 @@ def _update_one(
                     med = ratios[len(ratios) // 2]
                     new_short = [(r[0], r[1], r[2], r[3], r[4], r[5] / med) for r in new_short]
         elif need_full and not is_idx and not code.startswith("bj"):
+            def _finish_full(full_rows: list[tuple[str, float, float, float, float, float]]) -> dict[str, Any]:
+                _write_csv_bars(code, full_rows)
+                res["updated"] = True
+                res["refetched_full"] = True
+                res["latest_date"] = max(r[0] for r in full_rows)
+                if has_seam and old:
+                    adj = _compute_qfq_ratio(old, full_rows)
+                    if adj is not None:
+                        res["qfq_adjustment"] = {
+                            "code": code,
+                            "ref_date": adj[0],
+                            "ratio": adj[1],
+                            "old_close": adj[2],
+                            "new_close": adj[3],
+                            "ex_date": res["latest_date"],
+                        }
+                return res
+
             if in_pool45:
                 # Preserve long Pool45 history: refetch from 20040101 with anti-truncation guard
                 try:
@@ -386,11 +426,7 @@ def _update_one(
                     if not market_closed:
                         full_rows = [r for r in full_rows if r[0] < today_s]
                     if full_rows and (not old or len(full_rows) >= len(old) * 0.85):
-                        _write_csv_bars(code, full_rows)
-                        res["updated"] = True
-                        res["refetched_full"] = True
-                        res["latest_date"] = max(r[0] for r in full_rows)
-                        return res
+                        return _finish_full(full_rows)
                 except Exception:
                     pass
             else:
@@ -401,11 +437,7 @@ def _update_one(
                         full_rows = [r for r in full_rows if r[0] < today_s]
                     full_rows = [r for r in full_rows if r[2] > 0 and r[4] > 0]
                     if full_rows and (not old or len(full_rows) >= min(len(old) * 0.85, 500)):
-                        _write_csv_bars(code, full_rows)
-                        res["updated"] = True
-                        res["refetched_full"] = True
-                        res["latest_date"] = max(r[0] for r in full_rows)
-                        return res
+                        return _finish_full(full_rows)
                 except Exception:
                     pass
                 try:
@@ -413,11 +445,7 @@ def _update_one(
                     if not market_closed:
                         full_rows = [r for r in full_rows if r[0] < today_s]
                     if full_rows and (not old or len(full_rows) >= min(len(old) * 0.85, 500)):
-                        _write_csv_bars(code, full_rows)
-                        res["updated"] = True
-                        res["refetched_full"] = True
-                        res["latest_date"] = max(r[0] for r in full_rows)
-                        return res
+                        return _finish_full(full_rows)
                 except Exception:
                     pass
 
@@ -493,6 +521,7 @@ def update_all(days: int = 90, sleep_sec: float = 0.0, include_benchmark: bool =
     refetched_full: list[str] = []
     failed: dict[str, str] = {}
     latest_by_code: dict[str, str] = {}
+    qfq_adjustments: list[dict[str, Any]] = []
 
     with ThreadPoolExecutor(max_workers=max_workers) as ex:
         futs = [
@@ -508,8 +537,22 @@ def update_all(days: int = 90, sleep_sec: float = 0.0, include_benchmark: bool =
                 updated.append(code)
             if r["refetched_full"]:
                 refetched_full.append(code)
+            if r.get("qfq_adjustment"):
+                qfq_adjustments.append(r["qfq_adjustment"])
             if r["error"]:
                 failed[code] = r["error"]
+
+    if qfq_adjustments:
+        existing_adj = load_qfq_adjustments()
+        for ev in qfq_adjustments:
+            code = ev["code"]
+            bucket = existing_adj.setdefault(code, [])
+            key = (ev["ref_date"], ev["ratio"])
+            if not any((x.get("ref_date"), x.get("ratio")) == key for x in bucket):
+                bucket.append(ev)
+                bucket.sort(key=lambda x: x.get("ref_date", ""))
+        with open(QFQ_ADJ_FILE, "w", encoding="utf-8") as fp:
+            dump_json(existing_adj, fp, ensure_ascii=False, indent=2)
 
     updated.sort()
     refetched_full.sort()
@@ -526,6 +569,7 @@ def update_all(days: int = 90, sleep_sec: float = 0.0, include_benchmark: bool =
         "updated_count": len(updated),
         "refetched_full_count": len(refetched_full),
         "refetched_full_codes": refetched_full,
+        "qfq_adjustments_count": len(qfq_adjustments),
         "failed_count": len(failed),
         "failed_codes": failed,
         "stale_count": len(stale_codes),
@@ -534,17 +578,76 @@ def update_all(days: int = 90, sleep_sec: float = 0.0, include_benchmark: bool =
         "latest_by_code": latest_by_code,
     }
     with open(STATUS_FILE, "w", encoding="utf-8") as fp:
-        json.dump(status, fp, ensure_ascii=False, indent=2)
+        dump_json(status, fp, ensure_ascii=False, indent=2)
     return status
 
 
 def load_status() -> dict[str, Any]:
     if STATUS_FILE.exists():
         try:
-            return json.load(open(STATUS_FILE, encoding="utf-8"))
+            with open(STATUS_FILE, encoding="utf-8") as fp:
+                return json.load(fp)
         except Exception:
             pass
     return {}
+
+
+def load_qfq_adjustments() -> dict[str, list[dict[str, Any]]]:
+    if QFQ_ADJ_FILE.exists():
+        try:
+            with open(QFQ_ADJ_FILE, encoding="utf-8") as fp:
+                data = json.load(fp)
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {}
+
+
+def _check_update_health(
+    st: dict[str, Any],
+    acc_path: Path | None = None,
+    plans_dir: Path | None = None,
+) -> list[str]:
+    """Return blocking health failure reasons for market data updates (FIX-05)."""
+    reasons: list[str] = []
+    failed = st.get("failed_codes") or {}
+    total = int(st.get("total_count") or 0)
+    failed_cnt = int(st.get("failed_count") or len(failed))
+    bench = benchmark_code()
+    if bench in failed:
+        reasons.append(f"benchmark {bench} failed: {failed[bench]}")
+    max_fail = max(5, int(0.03 * total)) if total > 0 else 5
+    if failed_cnt > max_fail:
+        reasons.append(f"failed_count {failed_cnt} exceeds threshold {max_fail} (total={total})")
+
+    critical_codes: set[str] = set()
+    if acc_path is None:
+        acc_path = REPO_ROOT / "data" / "wyckoff" / "paper" / "account.json"
+    if plans_dir is None:
+        plans_dir = REPO_ROOT / "data" / "wyckoff" / "paper" / "plans"
+    if acc_path.exists():
+        try:
+            with open(acc_path, encoding="utf-8") as fp:
+                acc = json.load(fp)
+            critical_codes.update((acc.get("positions") or {}).keys())
+        except Exception:
+            pass
+    if plans_dir.exists():
+        plan_files = sorted(plans_dir.glob("20??-??-??.json"))
+        if plan_files:
+            try:
+                with open(plan_files[-1], encoding="utf-8") as fp:
+                    plan = json.load(fp)
+                for o in plan.get("orders") or []:
+                    if o.get("code"):
+                        critical_codes.add(o["code"])
+            except Exception:
+                pass
+    bad_critical = sorted(c for c in critical_codes if c in failed)
+    if bad_critical:
+        reasons.append(f"critical position/plan codes failed: {bad_critical}")
+    return reasons
 
 
 def main() -> int:
@@ -566,7 +669,12 @@ def main() -> int:
         print("  stale:", st["stale_details"])
     if st["failed_codes"]:
         print("  failed:", st["failed_codes"])
-    return 0 if st["failed_count"] < st["total_count"] else 1
+    reasons = _check_update_health(st)
+    if reasons:
+        for r in reasons:
+            print(f"[market_data] HEALTH_FAIL: {r}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

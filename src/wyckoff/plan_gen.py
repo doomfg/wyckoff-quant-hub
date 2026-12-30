@@ -18,6 +18,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+from src.common.json_utils import dump_json
 from src.common.tz import sh_timestamp
 
 SCANS_DIR = REPO_ROOT / "data" / "wyckoff" / "scans"
@@ -101,8 +102,9 @@ def run(target_date: str | None = None) -> dict[str, Any]:
 
     plan = {
         "version": "v6",
+        "plan_id": f"plan-{dt}",
         "date": dt,
-        "for_date": "下一交易日",
+        "for_date": "next_trading_day",
         "generated_at": sh_timestamp(),
         "regime_slot_scale": slot_scale,
         "max_positions": MAX_POSITIONS,
@@ -112,7 +114,7 @@ def run(target_date: str | None = None) -> dict[str, Any]:
     }
     out_path = PLANS_DIR / f"{dt}.json"
     with open(out_path, "w", encoding="utf-8") as fp:
-        json.dump(plan, fp, ensure_ascii=False, indent=2)
+        dump_json(plan, fp, ensure_ascii=False, indent=2)
     print(f"[plan_gen] {dt} | orders={len(orders)} | {gate}")
     return plan
 

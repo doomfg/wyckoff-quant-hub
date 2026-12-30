@@ -556,7 +556,7 @@ def simulate_portfolio(
                     rv = rv20[t, j]
                     rvm = rv_med250[t, j]
                     ratio_rv = (rvm / rv) if (np.isfinite(rv) and rv > 1e-6 and np.isfinite(rvm)) else 1.0
-                    hl = int(np.clip(round(adaptive_base * ratio_rv), 5, 45))
+                    hl = int(np.clip(round(adaptive_base * ratio_rv), 5, 25))
                 elif hold_mode == "fixed_5":
                     hl = 5
                 elif hold_mode == "fixed_10":

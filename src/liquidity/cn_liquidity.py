@@ -25,6 +25,7 @@ from bs4 import BeautifulSoup
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+from src.common.json_utils import safe_float
 from src.common.tz import sh_timestamp, sh_today, sh_today_str
 
 OUT_DIR = REPO_ROOT / "data" / "liquidity"
@@ -336,7 +337,7 @@ def run() -> dict[str, Any]:
             if not sub.empty:
                 r = sub.iloc[-1]
                 ncd_date = str(r["日期"])[:10]
-                ncd_1y = float(r["1年"])
+                ncd_1y = safe_float(r["1年"])
         health["bond_aaa_1y"] = "ok" if ncd_1y is not None else "empty"
     except Exception as e:
         health["bond_aaa_1y"] = f"err:{type(e).__name__}"
@@ -348,9 +349,9 @@ def run() -> dict[str, Any]:
         if df is not None and not df.empty:
             r = df.iloc[0]
             m1_m = str(r["月份"])
-            m2_yoy = float(r["货币和准货币(M2)-同比增长"])
-            m1_yoy = float(r["货币(M1)-同比增长"])
-            m1_m2_gap = m1_yoy - m2_yoy
+            m2_yoy = safe_float(r["货币和准货币(M2)-同比增长"])
+            m1_yoy = safe_float(r["货币(M1)-同比增长"])
+            m1_m2_gap = (m1_yoy - m2_yoy) if (m1_yoy is not None and m2_yoy is not None) else None
         health["money_supply"] = "ok" if m1_yoy is not None else "empty"
     except Exception as e:
         health["money_supply"] = f"err:{type(e).__name__}"
@@ -361,8 +362,8 @@ def run() -> dict[str, Any]:
         if df is not None and not df.empty:
             r = df.iloc[0]
             loan_m = str(r["月份"])
-            loan_amt = float(r["当月"])
-            loan_yoy = float(r["累计-同比增长"])
+            loan_amt = safe_float(r["当月"])
+            loan_yoy = safe_float(r["累计-同比增长"])
         health["new_loans"] = "ok" if loan_amt is not None else "empty"
     except Exception as e:
         health["new_loans"] = f"err:{type(e).__name__}"

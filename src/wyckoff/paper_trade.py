@@ -26,7 +26,8 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-from src.common.market_data import benchmark_code, read_csv_bars, universe_map
+from src.common.json_utils import dump_json
+from src.common.market_data import benchmark_code, load_qfq_adjustments, load_status, read_csv_bars, universe_map
 from src.common.tz import sh_timestamp
 from src.wyckoff.scan_v6 import build_benchmark_regime, prep_indicators
 
@@ -73,13 +74,76 @@ def is_locked_limit(r: dict[str, Any], limit_pct: float, side: str) -> bool:
 
 def save_account(a: dict[str, Any]) -> None:
     with open(ACC_PATH, "w", encoding="utf-8") as fp:
-        json.dump(a, fp, ensure_ascii=False, indent=2)
+        dump_json(a, fp, ensure_ascii=False, indent=2)
 
 
 def load_account() -> dict[str, Any]:
     if not ACC_PATH.exists():
         return {"cash": INIT_CASH, "positions": {}, "init_date": None, "last_date": None, "nav": INIT_CASH}
-    return json.load(open(ACC_PATH, encoding="utf-8"))
+    with open(ACC_PATH, encoding="utf-8") as fp:
+        return json.load(fp)
+
+
+def _get_meta(code: str, uni: dict[str, Any], pos: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Resolve stock metadata with fallback for positions rotated out of HS300 (FIX-15)."""
+    if code in uni:
+        return uni[code]
+    default_limit = 20 if code.startswith(("sh688", "sz30")) else (30 if code.startswith("bj") else 10)
+    default_lot = 200 if code.startswith("sh688") else 100
+    return {
+        "code": code,
+        "name": (pos or {}).get("name") or code,
+        "limit_pct": int((pos or {}).get("limit_pct", default_limit)),
+        "min_lot": int((pos or {}).get("min_lot", default_lot)),
+        "pool_tag": (pos or {}).get("pool_tag", "LEGACY"),
+    }
+
+
+def _apply_qfq_adjustments(
+    a: dict[str, Any],
+    plan: dict[str, Any] | None,
+    today: str,
+    adj_map: dict[str, list[dict[str, Any]]],
+) -> None:
+    """Apply Scheme B qfq seam ratios to open positions and pending plan orders (FIX-03)."""
+    if not adj_map:
+        return
+    for code, pos in a.get("positions", {}).items():
+        events = adj_map.get(code) or []
+        if not events:
+            continue
+        applied = pos.setdefault("applied_adj", [])
+        entry_dt = pos.get("entry_date") or ""
+        for ev in events:
+            ref_dt = str(ev.get("ref_date") or "")
+            ex_dt = str(ev.get("ex_date") or today)
+            ratio = float(ev.get("ratio") or 1.0)
+            key = f"{ref_dt}:{ev.get('ratio')}"
+            if not (0.05 < ratio < 20.0) or key in applied:
+                continue
+            if ref_dt >= entry_dt and ex_dt <= today:
+                pos["qfq_factor"] = round(float(pos.get("qfq_factor", 1.0)) * ratio, 8)
+                pos["cost"] = round(float(pos["cost"]) * ratio, 4)
+                if pos.get("stop") is not None:
+                    pos["stop"] = round(float(pos["stop"]) * ratio, 3)
+                if pos.get("init_stop") is not None:
+                    pos["init_stop"] = round(float(pos["init_stop"]) * ratio, 3)
+                pos["highest"] = round(float(pos.get("highest", pos["cost"])) * ratio, 4)
+                applied.append(key)
+
+    if plan and plan.get("date"):
+        plan_dt = str(plan["date"])
+        for o in plan.get("orders") or []:
+            events = adj_map.get(o.get("code", "")) or []
+            for ev in events:
+                ref_dt = str(ev.get("ref_date") or "")
+                ex_dt = str(ev.get("ex_date") or today)
+                ratio = float(ev.get("ratio") or 1.0)
+                if 0.05 < ratio < 20.0 and ref_dt >= plan_dt and ex_dt <= today:
+                    if o.get("price") is not None:
+                        o["price"] = round(float(o["price"]) * ratio, 3)
+                    if o.get("stop") is not None:
+                        o["stop"] = round(float(o["stop"]) * ratio, 3)
 
 
 def bar_at(rows: list[dict[str, Any]], dt: str) -> tuple[int | None, dict[str, Any] | None]:
@@ -93,13 +157,15 @@ def _load_scan(dt: str) -> dict[str, Any]:
     p = SCANS_DIR / f"{dt}.json"
     if p.exists():
         try:
-            return json.load(open(p, encoding="utf-8"))
+            with open(p, encoding="utf-8") as fp:
+                return json.load(fp)
         except Exception:
             pass
     lp = SCANS_DIR / "latest.json"
     if lp.exists():
         try:
-            obj = json.load(open(lp, encoding="utf-8"))
+            with open(lp, encoding="utf-8") as fp:
+                obj = json.load(fp)
             if obj.get("date") == dt:
                 return obj
         except Exception:
@@ -108,17 +174,24 @@ def _load_scan(dt: str) -> dict[str, Any]:
 
 
 def _find_prev_plan(today: str, bench_dates: list[str]) -> dict[str, Any] | None:
-    if today in bench_dates:
-        prev_i = bench_dates.index(today) - 1
-        if prev_i >= 0:
-            pf = PLANS_DIR / f"{bench_dates[prev_i]}.json"
-            if pf.exists():
-                return json.load(open(pf, encoding="utf-8"))
-    # Fallback: most recent plan strictly before today
-    candidates = sorted(p for p in PLANS_DIR.glob("20??-??-??.json") if p.stem < today)
-    if candidates:
-        return json.load(open(candidates[-1], encoding="utf-8"))
-    return None
+    """Strictly load only the plan from the immediately preceding trading day (FIX-06)."""
+    if today not in bench_dates:
+        return None
+    prev_i = bench_dates.index(today) - 1
+    if prev_i < 0:
+        return None
+    prev_d = bench_dates[prev_i]
+    pf = PLANS_DIR / f"{prev_d}.json"
+    if not pf.exists():
+        return None
+    with open(pf, encoding="utf-8") as fp:
+        plan = json.load(fp)
+    if plan.get("date") != prev_d:
+        return None
+    for_d = str(plan.get("for_date") or "")
+    if len(for_d) == 10 and for_d[4] == "-" and for_d[7] == "-" and for_d != today:
+        return None
+    return plan
 
 
 def _load_trades_for_date(dt: str) -> list[dict[str, Any]]:
@@ -150,27 +223,15 @@ def _strip_trades_for_date(dt: str) -> None:
         fp.writelines(kept)
 
 
-def run(target_date: str | None = None, force: bool = False, init_only: bool = False) -> dict[str, Any]:
-    SIM_DIR.mkdir(parents=True, exist_ok=True)
-    PLANS_DIR.mkdir(parents=True, exist_ok=True)
-    SNAP_DIR.mkdir(parents=True, exist_ok=True)
-
-    if init_only:
-        a = {"cash": INIT_CASH, "positions": {}, "init_date": None, "last_date": None, "nav": INIT_CASH}
-        save_account(a)
-        print("init ok")
-        return a
-
-    uni = universe_map()
-    bench = benchmark_code()
-    bench_rows = read_csv_bars(bench, drop_intraday=True)
-    if not bench_rows:
-        raise RuntimeError(f"Benchmark {bench} missing in data/market/")
-    bench_dates = [r["date"] for r in bench_rows]
-    today = target_date or bench_dates[-1]
-    if today not in bench_dates:
-        raise RuntimeError(f"Target date {today} not found in {bench} data (latest={bench_dates[-1]})")
-
+def _run_one_day(
+    today: str,
+    uni: dict[str, Any],
+    bench: str,
+    bench_dates: list[str],
+    force: bool = False,
+    status: dict[str, Any] | None = None,
+    adj_map: dict[str, list[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
     a = load_account()
     if a.get("init_date") is None:
         a["init_date"] = today
@@ -180,15 +241,8 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
     need_codes = set(a.get("positions", {}).keys())
     if plan:
         for o in plan.get("orders", []):
-            if o.get("code") in uni:
+            if o.get("code"):
                 need_codes.add(o["code"])
-
-    data: dict[str, list[dict[str, Any]]] = {}
-    for code in sorted(need_codes):
-        rows = read_csv_bars(code, drop_intraday=True)
-        if len(rows) > 20:
-            prep_indicators(rows)
-            data[code] = rows
 
     ckpt_path = CHECKPOINTS_DIR / f"{today}.pre.json"
     if force and a.get("last_date") == today:
@@ -199,6 +253,23 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
         _strip_trades_for_date(today)
 
     already_processed = (a.get("last_date") == today) and (not force)
+
+    # FIX-05: abort without advancing last_date if any held/planned symbol failed today's update
+    if not already_processed and status:
+        st_dt = status.get("canonical_latest_date") or status.get("shanghai_today")
+        if st_dt == today or status.get("shanghai_today") == today:
+            failed_codes = status.get("failed_codes") or {}
+            bad = sorted(c for c in need_codes if c in failed_codes)
+            if bad:
+                raise RuntimeError(f"Aborting paper_trade for {today}: failed market data for {bad}")
+
+    data: dict[str, list[dict[str, Any]]] = {}
+    for code in sorted(need_codes):
+        rows = read_csv_bars(code, drop_intraday=True)
+        if len(rows) > 20:
+            prep_indicators(rows)
+            data[code] = rows
+
     executed: list[dict[str, Any]] = []
 
     if already_processed:
@@ -207,21 +278,32 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
     else:
         CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
         with open(ckpt_path, "w", encoding="utf-8") as fp:
-            json.dump(a, fp, ensure_ascii=False, indent=2)
+            dump_json(a, fp, ensure_ascii=False, indent=2)
+
+        # FIX-03: apply Scheme B qfq seam ratios to open positions & pending plan orders
+        _apply_qfq_adjustments(a, plan, today, adj_map or {})
+
         # Estimate opening equity cap for single-stock limit
         cur_nav_cap = max(float(a.get("nav", INIT_CASH)), float(a.get("cash", INIT_CASH))) * MAX_SLOT_FRAC * 1.01
 
         # ---------- 1. Execute prior day's conditional plan orders ----------
+        exec_plan_ids = a.setdefault("executed_plan_ids", [])
+        if plan:
+            pid = str(plan.get("plan_id") or plan.get("date") or "")
+            if pid and pid in exec_plan_ids:
+                plan = None
         if plan:
             for o in plan.get("orders", []):
                 code = o.get("code")
                 t = o.get("type")
-                if code not in data or code not in uni:
+                if not code or code not in data:
                     continue
                 _, r = bar_at(data[code], today)
                 if not r:
                     continue
-                meta = uni[code]
+                if t == "limit_buy" and code not in uni:
+                    continue
+                meta = _get_meta(code, uni, a["positions"].get(code))
                 fill = None
                 if t == "limit_buy" and r["l"] <= o["price"]:
                     fill = min(r["o"], o["price"])
@@ -242,9 +324,15 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                     if is_locked_limit(r, meta["limit_pct"], "buy"):
                         continue
                     stop = o.get("stop")
-                    if stop is not None and stop >= o["price"]:
-                        print(f"PLAN_ERR {code} stop {stop} >= price {o['price']}, skip", file=sys.stderr)
-                        continue
+                    if stop is not None:
+                        stop_f = float(stop)
+                        # FIX-04: never catch a falling knife gapping through stop
+                        if r["o"] <= stop_f or fill <= stop_f * 1.005:
+                            print(
+                                f"PLAN_SKIP {code} gap/fill {fill:.3f} <= stop {stop_f:.3f} (o={r['o']:.3f})",
+                                file=sys.stderr,
+                            )
+                            continue
                     min_lot = int(meta["min_lot"])
                     amt = min(float(o.get("amount") or 0), cur_nav_cap)
                     sh = int(amt / fill / min_lot) * min_lot
@@ -257,7 +345,11 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                         continue
                     a["cash"] -= total_cost
                     hold_d = int(max(5, min(25, int(o.get("hold_days", 12)))))
+                    intraday_entry = bool(r["o"] > o["price"])
                     a["positions"][code] = {
+                        "name": meta["name"],
+                        "limit_pct": int(meta["limit_pct"]),
+                        "min_lot": min_lot,
                         "shares": sh,
                         "cost": round(fill, 4),
                         "entry_fee": round(fee, 2),
@@ -266,6 +358,9 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                         "stop": round(float(stop), 3) if stop is not None else None,
                         "init_stop": round(float(stop), 3) if stop is not None else None,
                         "protected_1r": False,
+                        "intraday_entry": intraday_entry,
+                        "qfq_factor": 1.0,
+                        "applied_adj": [],
                         "atr": round(float(r["atr"]), 4),
                         "highest": round(fill, 4),
                         "hold": hold_d,
@@ -286,15 +381,18 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                     if is_locked_limit(r, meta["limit_pct"], "sell"):
                         continue
                     sh = pos["shares"] if o.get("shares") in (None, "all") else min(int(o["shares"]), pos["shares"])
-                    gross = sh * fill
+                    qf = float(pos.get("qfq_factor", 1.0)) or 1.0
+                    settle_px = fill / qf
+                    gross = sh * settle_px
                     fee = calc_sell_fee(gross)
                     net_proceeds = gross - fee
                     entry_fee_share = pos.get("entry_fee", 0.0) * (sh / pos["shares"])
-                    pnl = net_proceeds - (pos["cost"] * sh + entry_fee_share)
+                    cost_basis = (pos["cost"] / qf) * sh
+                    pnl = net_proceeds - (cost_basis + entry_fee_share)
                     a["cash"] += net_proceeds
                     executed.append({
                         "date": today, "code": code, "name": meta["name"], "side": "sell",
-                        "shares": sh, "price": round(fill, 3), "gross": round(gross, 2),
+                        "shares": sh, "price": round(settle_px, 3), "gross": round(gross, 2),
                         "fee": round(fee, 2), "amount": round(net_proceeds, 2),
                         "pnl": round(pnl, 2), "note": o.get("note", ""), "type": t,
                     })
@@ -302,6 +400,9 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
                     pos["entry_fee"] = max(0.0, pos.get("entry_fee", 0.0) - entry_fee_share)
                     if pos["shares"] <= 0:
                         del a["positions"][code]
+            pid = str(plan.get("plan_id") or plan.get("date") or "")
+            if pid and pid not in exec_plan_ids:
+                exec_plan_ids.append(pid)
 
         # ---------- 2. Daily exit checks (NO lookahead on 1R) ----------
         for code, pos in list(a["positions"].items()):
@@ -310,12 +411,14 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
             _, r = bar_at(data[code], today)
             if not r:
                 continue
-            meta = uni[code]
+            meta = _get_meta(code, uni, pos)
+            qf = float(pos.get("qfq_factor", 1.0)) or 1.0
             pos["days"] = int(pos.get("days", 0)) + 1
             pos["last_close"] = round(r["c"], 3)
-            # T+1: cannot sell on entry day; record highest only
+            # T+1: cannot sell on entry day; record highest without pre-entry lookahead (FIX-10)
             if pos.get("entry_date") == today:
-                pos["highest"] = round(max(float(pos.get("highest", pos["cost"])), r["h"]), 4)
+                hi_ref = r["c"] if pos.get("intraday_entry") else r["h"]
+                pos["highest"] = round(max(float(pos.get("highest", pos["cost"])), hi_ref), 4)
                 continue
 
             # (a) First check stop-loss active at start of day (from prior close)
@@ -323,14 +426,16 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
             if stop_active and r["l"] <= stop_active and not is_locked_limit(r, meta["limit_pct"], "sell"):
                 sh = pos["shares"]
                 fill = min(r["o"], stop_active)
-                gross = sh * fill
+                settle_px = fill / qf
+                gross = sh * settle_px
                 fee = calc_sell_fee(gross)
                 net_proceeds = gross - fee
-                pnl = net_proceeds - (pos["cost"] * sh + pos.get("entry_fee", 0.0))
+                cost_basis = (pos["cost"] / qf) * sh
+                pnl = net_proceeds - (cost_basis + pos.get("entry_fee", 0.0))
                 a["cash"] += net_proceeds
                 executed.append({
                     "date": today, "code": code, "name": meta["name"], "side": "sell",
-                    "shares": sh, "price": round(fill, 3), "gross": round(gross, 2),
+                    "shares": sh, "price": round(settle_px, 3), "gross": round(gross, 2),
                     "fee": round(fee, 2), "amount": round(net_proceeds, 2),
                     "pnl": round(pnl, 2), "note": "止损单触发(1R保本)" if pos.get("protected_1r") else "止损单触发",
                     "type": "stop_loss",
@@ -342,14 +447,16 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
             if pos["days"] >= int(pos.get("hold", 12)) and not is_locked_limit(r, meta["limit_pct"], "sell"):
                 sh = pos["shares"]
                 fill = r["c"]
-                gross = sh * fill
+                settle_px = fill / qf
+                gross = sh * settle_px
                 fee = calc_sell_fee(gross)
                 net_proceeds = gross - fee
-                pnl = net_proceeds - (pos["cost"] * sh + pos.get("entry_fee", 0.0))
+                cost_basis = (pos["cost"] / qf) * sh
+                pnl = net_proceeds - (cost_basis + pos.get("entry_fee", 0.0))
                 a["cash"] += net_proceeds
                 executed.append({
                     "date": today, "code": code, "name": meta["name"], "side": "sell",
-                    "shares": sh, "price": round(fill, 3), "gross": round(gross, 2),
+                    "shares": sh, "price": round(settle_px, 3), "gross": round(gross, 2),
                     "fee": round(fee, 2), "amount": round(net_proceeds, 2),
                     "pnl": round(pnl, 2), "note": f"自适应持有到期({pos.get('hold', 12)}日)", "type": "close_sell",
                 })
@@ -361,14 +468,16 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
             if ts and pos["days"] >= ts.get("day", 99) and r["c"] < ts.get("price", 0) and not is_locked_limit(r, meta["limit_pct"], "sell"):
                 sh = pos["shares"]
                 fill = r["c"]
-                gross = sh * fill
+                settle_px = fill / qf
+                gross = sh * settle_px
                 fee = calc_sell_fee(gross)
                 net_proceeds = gross - fee
-                pnl = net_proceeds - (pos["cost"] * sh + pos.get("entry_fee", 0.0))
+                cost_basis = (pos["cost"] / qf) * sh
+                pnl = net_proceeds - (cost_basis + pos.get("entry_fee", 0.0))
                 a["cash"] += net_proceeds
                 executed.append({
                     "date": today, "code": code, "name": meta["name"], "side": "sell",
-                    "shares": sh, "price": round(fill, 3), "gross": round(gross, 2),
+                    "shares": sh, "price": round(settle_px, 3), "gross": round(gross, 2),
                     "fee": round(fee, 2), "amount": round(net_proceeds, 2),
                     "pnl": round(pnl, 2), "note": "时间止损", "type": "close_sell",
                 })
@@ -389,18 +498,21 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
     mv = 0.0
     pos_rows: list[dict[str, Any]] = []
     for code, pos in a["positions"].items():
+        meta = _get_meta(code, uni, pos)
+        qf = float(pos.get("qfq_factor", 1.0)) or 1.0
         _, r = bar_at(data[code], today) if code in data else (None, None)
         c = r["c"] if r else float(pos.get("last_close", pos["cost"]))
-        val = pos["shares"] * c
+        eff_c = c / qf
+        val = pos["shares"] * eff_c
         mv += val
         pos_rows.append({
-            "code": code, "name": uni[code]["name"], "shares": pos["shares"],
+            "code": code, "name": meta["name"], "shares": pos["shares"],
             "cost": round(pos["cost"], 3), "close": round(c, 3),
-            "pnl_pct": round((c / pos["cost"] - 1) * 100, 2),
+            "pnl_pct": round((c / pos["cost"] - 1) * 100, 2) if pos["cost"] > 0 else 0.0,
             "mv": round(val, 2), "days": pos.get("days", 0), "hold": pos.get("hold", 12),
             "stop": pos.get("stop"), "init_stop": pos.get("init_stop"),
             "protected_1r": bool(pos.get("protected_1r", False)),
-            "pool_tag": pos.get("pool_tag") or uni[code].get("pool_tag", ""),
+            "pool_tag": pos.get("pool_tag") or meta.get("pool_tag", ""),
             "note": pos.get("note", ""),
         })
 
@@ -413,8 +525,9 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
     # Update nav.csv idempotently
     hist: dict[str, dict[str, Any]] = {}
     if NAV_PATH.exists():
-        for row in csv.DictReader(open(NAV_PATH, encoding="utf-8")):
-            hist[row["date"]] = row
+        with open(NAV_PATH, encoding="utf-8") as fp:
+            for row in csv.DictReader(fp):
+                hist[row["date"]] = row
     hist[today] = {"date": today, "nav": nav, "cash": a["cash"], "mv": round(mv, 2)}
     with open(NAV_PATH, "w", newline="", encoding="utf-8") as fp:
         w = csv.writer(fp, lineterminator="\n")
@@ -425,7 +538,7 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
     if executed and not already_processed:
         with open(TRADES_PATH, "a", encoding="utf-8") as fp:
             for e in executed:
-                fp.write(json.dumps(e, ensure_ascii=False) + "\n")
+                fp.write(json.dumps(e, ensure_ascii=False, allow_nan=False) + "\n")
 
     # ---------- 4. Snapshot + Shadows (reuse scan_v6 output) ----------
     scan = _load_scan(today)
@@ -466,14 +579,15 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
     if shadows:
         seen = set()
         if SHADOWS_PATH.exists():
-            for line in open(SHADOWS_PATH, encoding="utf-8"):
-                if line.strip():
-                    d = json.loads(line)
-                    seen.add((d["date"], d["code"]))
+            with open(SHADOWS_PATH, encoding="utf-8") as fp:
+                for line in fp:
+                    if line.strip():
+                        d = json.loads(line)
+                        seen.add((d["date"], d["code"]))
         with open(SHADOWS_PATH, "a", encoding="utf-8") as fp:
             for x in shadows:
                 if (x["date"], x["code"]) not in seen:
-                    fp.write(json.dumps(x, ensure_ascii=False) + "\n")
+                    fp.write(json.dumps(x, ensure_ascii=False, allow_nan=False) + "\n")
 
     state = {
         "version": "v6",
@@ -494,7 +608,7 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
         "breadth_4line": breadth,
     }
     with open(STATE_PATH, "w", encoding="utf-8") as fp:
-        json.dump(state, fp, ensure_ascii=False, indent=2)
+        dump_json(state, fp, ensure_ascii=False, indent=2)
 
     print(
         f"【模拟盘 v6 {today}】净值 {nav:,.2f}（{state['return_pct']:+.2f}%） "
@@ -502,6 +616,47 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
         f"今日成交 {len(executed)} 笔"
     )
     return state
+
+
+def run(target_date: str | None = None, force: bool = False, init_only: bool = False) -> dict[str, Any]:
+    SIM_DIR.mkdir(parents=True, exist_ok=True)
+    PLANS_DIR.mkdir(parents=True, exist_ok=True)
+    SNAP_DIR.mkdir(parents=True, exist_ok=True)
+
+    if init_only:
+        a = {"cash": INIT_CASH, "positions": {}, "init_date": None, "last_date": None, "nav": INIT_CASH}
+        save_account(a)
+        print("init ok")
+        return a
+
+    uni = universe_map()
+    bench = benchmark_code()
+    bench_rows = read_csv_bars(bench, drop_intraday=True)
+    if not bench_rows:
+        raise RuntimeError(f"Benchmark {bench} missing in data/market/")
+    bench_dates = [r["date"] for r in bench_rows]
+    today = target_date or bench_dates[-1]
+    if today not in bench_dates:
+        raise RuntimeError(f"Target date {today} not found in {bench} data (latest={bench_dates[-1]})")
+
+    a = load_account()
+    last_dt = a.get("last_date")
+    # FIX-26: forbid silently rewinding account.last_date into the past
+    if last_dt and today < last_dt and not force:
+        raise ValueError(f"Refusing backward date {today} < account.last_date {last_dt}")
+
+    status = load_status()
+    adj_map = load_qfq_adjustments()
+
+    # FIX-06: sequentially catch up missed trading days when last_date < today
+    if last_dt and today > last_dt and not force:
+        missed = [d for d in bench_dates if last_dt < d <= today]
+        state: dict[str, Any] = {}
+        for d in missed:
+            state = _run_one_day(d, uni, bench, bench_dates, force=False, status=status, adj_map=adj_map)
+        return state
+
+    return _run_one_day(today, uni, bench, bench_dates, force=force, status=status, adj_map=adj_map)
 
 
 if __name__ == "__main__":

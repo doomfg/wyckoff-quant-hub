@@ -18,6 +18,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
+from src.common.json_utils import dump_json, safe_float
 from src.common.tz import is_market_closed_sh, is_weekday_sh, sh_timestamp, sh_today, sh_today_str
 
 BASE = REPO_ROOT / "data" / "bottom"
@@ -198,11 +199,8 @@ def fetch_lpr_status() -> dict[str, Any]:
     lpr_date: str | None = None
     for _, row in df.iterrows():
         dt = str(row["日期"])[:10]
-        try:
-            v1 = float(row["1年期LPR"]) if row["1年期LPR"] is not None else None
-            v5 = float(row["5年期以上LPR"]) if row["5年期以上LPR"] is not None else None
-        except Exception:
-            continue
+        v1 = safe_float(row["1年期LPR"])
+        v5 = safe_float(row["5年期以上LPR"])
         if (prev_1y is not None and v1 is not None and v1 < prev_1y - 1e-6) or (
             prev_5y is not None and v5 is not None and v5 < prev_5y - 1e-6
         ):
@@ -379,9 +377,17 @@ def run(strict_date: bool = False) -> int:
     try:
         import akshare as ak
         df = ak.stock_a_below_net_asset_statistics()
-        bn_ratio = float(df.iloc[-1]["below_net_asset_ratio"]) * 100
-        s_bn = 4 if bn_ratio >= 12 else 3 if bn_ratio >= 10 else 2 if bn_ratio >= 8 else 1 if bn_ratio >= 6 else 0
-        health["below_net_asset"] = "ok"
+        if df is not None and not df.empty:
+            dt_col = "date" if "date" in df.columns else df.columns[0]
+            raw_bn = safe_float(df.sort_values(dt_col).iloc[-1]["below_net_asset_ratio"])
+            if raw_bn is not None:
+                bn_ratio = raw_bn * 100
+                s_bn = 4 if bn_ratio >= 12 else 3 if bn_ratio >= 10 else 2 if bn_ratio >= 8 else 1 if bn_ratio >= 6 else 0
+                health["below_net_asset"] = "ok"
+            else:
+                health["below_net_asset"] = "empty"
+        else:
+            health["below_net_asset"] = "empty"
     except Exception as e:
         health["below_net_asset"] = f"fallback({type(e).__name__})"
 
@@ -398,12 +404,13 @@ def run(strict_date: bool = False) -> int:
         fd["ym"] = fd["d"].dt.to_period("M")
         monthly = fd.groupby("ym")["份额"].sum().sort_index()
         recent = monthly.iloc[-4:-1]
-        fund_recent = float(recent.mean())
+        fund_recent = safe_float(recent.mean())
         hist = monthly.iloc[-39:-3]
-        if len(hist) > 12:
-            fund_pct = float((hist < fund_recent).mean() * 100)
-            s_fund = 4 if fund_pct < 10 else 3 if fund_pct < 25 else 2 if fund_pct < 40 else 1 if fund_pct < 60 else 0
-        health["fund_issuance"] = "ok"
+        if fund_recent is not None and len(hist) > 12:
+            fund_pct = safe_float((hist < fund_recent).mean() * 100)
+            if fund_pct is not None:
+                s_fund = 4 if fund_pct < 10 else 3 if fund_pct < 25 else 2 if fund_pct < 40 else 1 if fund_pct < 60 else 0
+        health["fund_issuance"] = "ok" if fund_recent is not None else "empty"
     except Exception as e:
         health["fund_issuance"] = f"fallback({type(e).__name__})"
 
@@ -569,9 +576,9 @@ def run(strict_date: bool = False) -> int:
         pass
 
     with open(DATA_DIR / f"{dstr}.json", "w", encoding="utf-8") as fp:
-        json.dump(result, fp, ensure_ascii=False, indent=2)
+        dump_json(result, fp, ensure_ascii=False, indent=2)
     with open(BASE / "latest_v2.json", "w", encoding="utf-8") as fp:
-        json.dump(result, fp, ensure_ascii=False, indent=2)
+        dump_json(result, fp, ensure_ascii=False, indent=2)
     md = render(result, today)
     with open(REP_DIR / f"{dstr}.md", "w", encoding="utf-8") as fp:
         fp.write(md)
