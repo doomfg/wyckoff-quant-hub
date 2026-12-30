@@ -15,6 +15,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "research" / "data_hs300"
 UNI_HS300_PATH = REPO_ROOT / "config" / "universe_hs300.json"
 UNI_45_PATH = REPO_ROOT / "config" / "universe_45.json"
+# Excluded per research/hs300_data_audit.json: 5 extreme adjustment anomalies inflating CAGR +0.74%/yr
+EXCLUDED_DIRTY_CODES = frozenset({"sh601377"})
 
 
 @dataclass
@@ -48,9 +50,26 @@ class MarketPanel:
     ew_pool45_ret: np.ndarray      # (T,) equal-weight daily return (45)
 
 
-def load_panel(start_date: str = "2015-01-01", end_date: str | None = None) -> MarketPanel:
-    hs300 = json.load(open(UNI_HS300_PATH, encoding="utf-8"))["stocks"]
-    pool45 = json.load(open(UNI_45_PATH, encoding="utf-8"))["stocks"]
+def compute_ew_ret(close: np.ndarray, valid: np.ndarray, col_mask: np.ndarray) -> np.ndarray:
+    """Compute equal-weight daily return carrying forward last valid close across suspensions."""
+    T, N = close.shape
+    if T == 0 or N == 0 or not np.any(col_mask):
+        return np.zeros(T, dtype=np.float64)
+    c_sub = np.where(valid[:, col_mask] & (close[:, col_mask] > 0), close[:, col_mask], np.nan)
+    c_ff = pd.DataFrame(c_sub).ffill().to_numpy(dtype=np.float64)
+    prev_c = np.vstack([np.full((1, c_ff.shape[1]), np.nan), c_ff[:-1]])
+    v_sub = valid[:, col_mask]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        stk_r = np.where(v_sub & np.isfinite(prev_c) & (prev_c > 0), c_ff / prev_c - 1.0, np.nan)
+        r = np.nanmean(stk_r, axis=1)
+    return np.where(np.isfinite(r), r, 0.0)
+
+
+def load_panel(start_date: str = "2015-01-01", end_date: str | None = None, exclude_dirty: bool = True) -> MarketPanel:
+    with open(UNI_HS300_PATH, encoding="utf-8") as fp:
+        hs300 = json.load(fp)["stocks"]
+    with open(UNI_45_PATH, encoding="utf-8") as fp:
+        pool45 = json.load(fp)["stocks"]
 
     hs_set = {s["code"] for s in hs300}
     p45_set = {s["code"] for s in pool45}
@@ -60,6 +79,9 @@ def load_panel(start_date: str = "2015-01-01", end_date: str | None = None) -> M
     for s in pool45:
         if s["code"] not in meta_by_code:
             meta_by_code[s["code"]] = dict(s)
+    if exclude_dirty:
+        for dc in EXCLUDED_DIRTY_CODES:
+            meta_by_code.pop(dc, None)
     codes = sorted(meta_by_code.keys())
 
     # Benchmark calendar
@@ -156,17 +178,9 @@ def load_panel(start_date: str = "2015-01-01", end_date: str | None = None) -> M
     b_ret = np.zeros(T, dtype=np.float64)
     b_ret[1:] = b_close[1:] / b_close[:-1] - 1.0
 
-    # Daily equal-weight close-to-close returns (tradable constituent universe)
-    prev_c = np.vstack([np.full((1, N), np.nan), close_m[:-1]])
-    prev_v = np.vstack([np.zeros((1, N), dtype=bool), valid[:-1]])
-    with np.errstate(divide="ignore", invalid="ignore"):
-        stk_ret = np.where(valid & prev_v & (prev_c > 0), close_m / prev_c - 1.0, np.nan)
-
+    # Daily equal-weight close-to-close returns (tradable constituent universe, carries forward suspensions)
     def ew_ret(col_mask: np.ndarray) -> np.ndarray:
-        sub = stk_ret[:, col_mask]
-        with np.errstate(invalid="ignore"):
-            r = np.nanmean(sub, axis=1)
-        return np.where(np.isfinite(r), r, 0.0)
+        return compute_ew_ret(close_m, valid, col_mask)
 
     return MarketPanel(
         dates=dates,

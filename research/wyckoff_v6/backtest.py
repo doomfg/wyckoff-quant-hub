@@ -179,32 +179,42 @@ def _compute_metrics(
     exposures: np.ndarray,
     start_idx: int,
     end_idx: int,
+    base_nav: float | None = None,
+    base_b_close: float | None = None,
 ) -> dict[str, Any]:
+    from datetime import date as _date
+
     nv = nav[start_idx : end_idx + 1]
     dt = dates[start_idx : end_idx + 1]
     bc = b_close[start_idx : end_idx + 1]
     ew = ew_ret[start_idx : end_idx + 1]
     exp_s = exposures[start_idx : end_idx + 1]
-    if len(nv) < 2 or nv[0] <= 0:
+    nv0 = float(base_nav) if (base_nav is not None and base_nav > 0) else float(nv[0])
+    bc0 = float(base_b_close) if (base_b_close is not None and base_b_close > 0) else float(bc[0])
+    if len(nv) < 2 or nv0 <= 0:
         return {}
 
-    n_years = max(len(nv) / 252.0, 1e-6)
-    tot = float(nv[-1] / nv[0] - 1.0)
-    cagr = float((nv[-1] / nv[0]) ** (1.0 / n_years) - 1.0)
+    cal_days = (_date.fromisoformat(str(dt[-1])) - _date.fromisoformat(str(dt[0]))).days
+    n_years = max(cal_days / 365.25, 1e-6) if cal_days > 0 else max(len(nv) / 243.0, 1e-6)
+    tot = float(nv[-1] / nv0 - 1.0)
+    cagr = float((nv[-1] / nv0) ** (1.0 / n_years) - 1.0)
 
-    b_tot = float(bc[-1] / bc[0] - 1.0)
-    b_cagr = float((bc[-1] / bc[0]) ** (1.0 / n_years) - 1.0)
+    b_tot = float(bc[-1] / bc0 - 1.0)
+    b_cagr = float((bc[-1] / bc0) ** (1.0 / n_years) - 1.0)
 
-    ew_nav = np.cumprod(1.0 + np.where(np.arange(len(ew)) == 0, 0.0, ew))
+    ew_steps = ew if base_nav is not None else np.where(np.arange(len(ew)) == 0, 0.0, ew)
+    ew_nav = np.cumprod(1.0 + ew_steps)
     ew_tot = float(ew_nav[-1] - 1.0)
     ew_cagr = float(ew_nav[-1] ** (1.0 / n_years) - 1.0)
 
-    peaks = np.maximum.accumulate(nv)
-    dd = nv / peaks - 1.0
+    nv_curve = np.concatenate([[nv0], nv]) if base_nav is not None else nv
+    peaks = np.maximum.accumulate(nv_curve)
+    dd = nv_curve / peaks - 1.0
     max_dd = float(dd.min())
 
-    d_ret = nv[1:] / nv[:-1] - 1.0
-    sharpe = float((d_ret.mean() / d_ret.std(ddof=1)) * np.sqrt(252.0)) if d_ret.std(ddof=1) > 1e-12 else 0.0
+    d_ret = nv_curve[1:] / nv_curve[:-1] - 1.0
+    td_per_year = max(200.0, min(260.0, len(d_ret) / n_years))
+    sharpe = float((d_ret.mean() / d_ret.std(ddof=1)) * np.sqrt(td_per_year)) if d_ret.std(ddof=1) > 1e-12 else 0.0
     calmar = float(cagr / abs(max_dd)) if abs(max_dd) > 1e-9 else 0.0
 
     # Annual returns
@@ -298,9 +308,15 @@ def simulate_portfolio(
     n_eff_20 = ind["n_eff_20"]
     bb_lb_1618 = ind["bb_lb_1618"]
     b_close = panel.b_close
-    ew_ret = panel.ew_excl45_ret if (col_mask is panel.mask_hs300_excl45) else (
-        panel.ew_pool45_ret if (col_mask is panel.mask_pool45) else panel.ew_hs300_ret
-    )
+    if np.array_equal(col_mask, panel.mask_hs300_excl45):
+        ew_ret = panel.ew_excl45_ret
+    elif np.array_equal(col_mask, panel.mask_pool45):
+        ew_ret = panel.ew_pool45_ret
+    elif np.array_equal(col_mask, panel.mask_hs300):
+        ew_ret = panel.ew_hs300_ret
+    else:
+        from research.wyckoff_v6.data_loader import compute_ew_ret
+        ew_ret = compute_ew_ret(panel.close, panel.valid, col_mask)
 
     slip = slippage_bps / 10000.0
     b_above_ma60 = ind["b_above_ma60"]
@@ -318,6 +334,7 @@ def simulate_portfolio(
     hold_days_list: list[int] = []
     trade_dates: list[str] = []
     trade_codes: list[str] = []
+    fees_by_t = np.zeros(T, dtype=np.float64)
     total_fees = 0.0
 
     consec_losses = 0
@@ -333,6 +350,7 @@ def simulate_portfolio(
         fee = calc_sell_fee(gross, str(dates[t]))
         cash += gross - fee
         total_fees += fee
+        fees_by_t[t] += fee
         pnl = (gross - fee) - pos.cost_cash + pos.realized_pnl_part
         # total return on initial deployed capital (accounts for prior half sale)
         init_cap = pos.cost_cash if not pos.halved else (pos.cost_cash * 2.0)
@@ -375,6 +393,7 @@ def simulate_portfolio(
                     cost_part = pos.cost_cash * frac
                     cash += gross - fee
                     total_fees += fee
+                    fees_by_t[t] += fee
                     pos.realized_pnl_part += (gross - fee) - cost_part
                     pos.fee_part += fee
                     pos.shares -= sell_sh
@@ -439,6 +458,7 @@ def simulate_portfolio(
                 fee = calc_buy_fee(gross, str(dates[t]))
                 cash -= gross + fee
                 total_fees += fee
+                fees_by_t[t] += fee
                 risk_1r = max(entry_hfq - stop_hfq, entry_hfq * 0.015)
                 is_bo = bool(is_breakout_mask[t - 1, j]) if is_breakout_mask is not None else False
                 positions[j] = Position(
@@ -613,7 +633,13 @@ def simulate_portfolio(
             sub_rets = [r for r, td in zip(closed_rets, trade_dates) if s_d <= td <= e_d]
             sub_pnls = [p for p, td in zip(closed_pnls, trade_dates) if s_d <= td <= e_d]
             sub_hd = [h for h, td in zip(hold_days_list, trade_dates) if s_d <= td <= e_d]
-            sub[label] = _compute_metrics(nav, dates, b_close, ew_ret, sub_pnls, sub_rets, sub_hd, 0.0, exposures, si, ei)
+            sub_fees = float(fees_by_t[si : ei + 1].sum())
+            b_nav = float(nav[si - 1]) if si > start_idx else None
+            b_bc = float(b_close[si - 1]) if si > start_idx else None
+            sub[label] = _compute_metrics(
+                nav, dates, b_close, ew_ret, sub_pnls, sub_rets, sub_hd, sub_fees, exposures, si, ei,
+                base_nav=b_nav, base_b_close=b_bc,
+            )
 
     return {
         "metrics": full_m,

@@ -26,7 +26,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-from src.common.json_utils import dump_json
+from src.common.json_utils import atomic_write_json, atomic_write_text, dump_json
 from src.common.market_data import benchmark_code, load_qfq_adjustments, load_status, read_csv_bars, universe_map
 from src.common.tz import sh_timestamp
 from src.wyckoff.scan_v6 import build_benchmark_regime, prep_indicators
@@ -150,8 +150,7 @@ def compute_risk_scale(a: dict[str, Any], regime_slot_scale: float) -> float:
 
 
 def save_account(a: dict[str, Any]) -> None:
-    with open(ACC_PATH, "w", encoding="utf-8") as fp:
-        dump_json(a, fp, ensure_ascii=False, indent=2)
+    atomic_write_json(ACC_PATH, a, ensure_ascii=False, indent=2)
 
 
 def load_account() -> dict[str, Any]:
@@ -309,8 +308,7 @@ def _strip_trades_for_date(dt: str) -> None:
             rec = json.loads(line)
             if rec.get("date") != dt:
                 kept.append(line if line.endswith("\n") else line + "\n")
-    with open(TRADES_PATH, "w", encoding="utf-8") as fp:
-        fp.writelines(kept)
+    atomic_write_text(TRADES_PATH, "".join(kept), encoding="utf-8")
 
 
 def _run_one_day(
@@ -354,9 +352,10 @@ def _run_one_day(
                 raise RuntimeError(f"Aborting paper_trade for {today}: failed market data for {bad}")
 
     data: dict[str, list[dict[str, Any]]] = {}
+    held_codes = set(a.get("positions", {}).keys())
     for code in sorted(need_codes):
         rows = read_csv_bars(code, drop_intraday=True)
-        if len(rows) > 20:
+        if (code in held_codes and len(rows) >= 1) or len(rows) > 20:
             prep_indicators(rows)
             data[code] = rows
 
@@ -367,8 +366,7 @@ def _run_one_day(
         print(f"[paper_trade] {today} already processed (idempotent skip; use --force to rerun)")
     else:
         CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
-        with open(ckpt_path, "w", encoding="utf-8") as fp:
-            dump_json(a, fp, ensure_ascii=False, indent=2)
+        atomic_write_json(ckpt_path, a, ensure_ascii=False, indent=2)
 
         # FIX-03: apply Scheme B qfq seam ratios to open positions & pending plan orders
         _apply_qfq_adjustments(a, plan, today, adj_map or {})
@@ -395,7 +393,11 @@ def _run_one_day(
             if pid and pid in exec_plan_ids:
                 plan = None
         if plan:
-            for o in plan.get("orders", []):
+            raw_orders = list(plan.get("orders", []))
+            ordered_orders = [o for o in raw_orders if o.get("type") != "limit_buy"] + [
+                o for o in raw_orders if o.get("type") == "limit_buy"
+            ]
+            for o in ordered_orders:
                 code = o.get("code")
                 t = o.get("type")
                 if not code or code not in data:
@@ -450,6 +452,9 @@ def _run_one_day(
                     # FIX-12: volume participation cap (<= 5% of bar volume)
                     max_sh_vol = int((float(r["v"]) * MAX_VOL_PARTICIPATION) // min_lot) * min_lot
                     sh = min(sh, max_sh_vol)
+                    # FIX-32: step down by min_lot when gross + fee slightly exceeds cash
+                    while sh >= min_lot and (sh * fill + calc_buy_fee(sh * fill, today)) > a["cash"]:
+                        sh -= min_lot
                     if sh < min_lot:
                         continue
                     gross = sh * fill
@@ -496,7 +501,24 @@ def _run_one_day(
                     sell_timing = "close" if t == "close_sell" else "intraday"
                     if is_limit_blocked(r, meta["limit_pct"], "sell", timing=sell_timing, prev_close=prev_close):
                         continue
-                    sh = pos["shares"] if o.get("shares") in (None, "all") else min(int(o["shares"]), pos["shares"])
+                    min_lot = int(meta["min_lot"])
+                    if o.get("shares") in (None, "all"):
+                        sh = int(pos["shares"])
+                    else:
+                        raw_sh = int(o["shares"])
+                        if raw_sh <= 0:
+                            print(f"PLAN_SKIP {code} invalid sell shares={raw_sh}", file=sys.stderr)
+                            continue
+                        sh = min(raw_sh, int(pos["shares"]))
+                    if sh <= 0:
+                        continue
+                    rem_sh = int(pos["shares"]) - sh
+                    if rem_sh > 0 and (rem_sh < min_lot or rem_sh % min_lot != 0):
+                        print(
+                            f"PLAN_SKIP {code} partial sell {sh} leaves odd-lot {rem_sh} (min_lot={min_lot})",
+                            file=sys.stderr,
+                        )
+                        continue
                     qf = float(pos.get("qfq_factor", 1.0)) or 1.0
                     settle_px = fill / qf
                     gross = sh * settle_px
@@ -656,11 +678,13 @@ def _run_one_day(
             for row in csv.DictReader(fp):
                 hist[row["date"]] = row
     hist[today] = {"date": today, "nav": nav, "cash": a["cash"], "mv": round(mv, 2)}
-    with open(NAV_PATH, "w", newline="", encoding="utf-8") as fp:
-        w = csv.writer(fp, lineterminator="\n")
-        w.writerow(["date", "nav", "cash", "mv"])
-        for k in sorted(hist):
-            w.writerow([hist[k]["date"], hist[k]["nav"], hist[k]["cash"], hist[k]["mv"]])
+    import io as _io
+    buf = _io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["date", "nav", "cash", "mv"])
+    for k in sorted(hist):
+        w.writerow([hist[k]["date"], hist[k]["nav"], hist[k]["cash"], hist[k]["mv"]])
+    atomic_write_text(NAV_PATH, buf.getvalue(), encoding="utf-8", newline="")
 
     if executed and not already_processed:
         with open(TRADES_PATH, "a", encoding="utf-8") as fp:
@@ -700,8 +724,7 @@ def _run_one_day(
         S += [f"- {x['name']}（{x['code']}）收{x['close']} 量比{x['vr']}" for x in gps[:10]]
 
     S += ["", "## 账户", "", f"- 净值 {nav:,.2f}（{nav/INIT_CASH*100-100:+.2f}%）现金 {a['cash']:,.2f} 持仓 {len(a['positions'])}/{MAX_POSITIONS} 只"]
-    with open(SNAP_DIR / f"{today}.md", "w", encoding="utf-8") as fp:
-        fp.write("\n".join(S) + "\n")
+    atomic_write_text(SNAP_DIR / f"{today}.md", "\n".join(S) + "\n", encoding="utf-8")
 
     if shadows:
         seen = set()
@@ -734,8 +757,7 @@ def _run_one_day(
         "benchmark": regime,
         "breadth_4line": breadth,
     }
-    with open(STATE_PATH, "w", encoding="utf-8") as fp:
-        dump_json(state, fp, ensure_ascii=False, indent=2)
+    atomic_write_json(STATE_PATH, state, ensure_ascii=False, indent=2)
 
     print(
         f"【模拟盘 v6 {today}】净值 {nav:,.2f}（{state['return_pct']:+.2f}%） "

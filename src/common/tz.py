@@ -28,8 +28,8 @@ def is_weekday_sh(d: date | None = None) -> bool:
 
 
 def is_market_closed_sh() -> bool:
-    """Return True if A-share daily bar for today is safely finalized (>= 15:05 CST or weekend)."""
+    """Return True if A-share daily bar for today is safely finalized (>= 15:20 CST or weekend)."""
     now = sh_now()
     if now.weekday() >= 5:
         return True
-    return now.time() >= time(15, 5)
+    return now.time() >= time(15, 20)

@@ -154,7 +154,7 @@ def fetch_quotes(codes: list[str]) -> dict[str, dict[str, Any]]:
         return {}
     q = ",".join(exchange_prefix(c) + c for c in codes)
     # Tencent qt.gtimg.cn returns GBK-encoded names.
-    t = fetch("http://qt.gtimg.cn/q=" + q, encoding="gbk") or ""
+    t = fetch("https://qt.gtimg.cn/q=" + q, encoding="gbk") or ""
     out: dict[str, dict[str, Any]] = {}
     for line in t.strip().split(";"):
         if "=" not in line:

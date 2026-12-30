@@ -489,7 +489,16 @@ class TestPhase2BFixes(unittest.TestCase):
                 encoding="utf-8",
             )
             csi_rows = [{"date": "20261229", "open": 4000.0, "close": 4000.0, "high": 4010.0, "low": 3990.0, "amount": 100.0, "pe": 12.0}]
+            fake_ak = types.ModuleType("akshare")
+            for fn_name in (
+                "stock_a_below_net_asset_statistics",
+                "fund_new_found_em",
+                "bond_zh_us_yield_em",
+                "stock_market_activity_legu",
+            ):
+                setattr(fake_ak, fn_name, mock.Mock(side_effect=RuntimeError("down")))
             with (
+                mock.patch.dict(sys.modules, {"akshare": fake_ak}),
                 mock.patch.object(bottom_model_v2, "BASE", base),
                 mock.patch.object(bottom_model_v2, "DATA_DIR", ddir),
                 mock.patch.object(bottom_model_v2, "REP_DIR", rdir),

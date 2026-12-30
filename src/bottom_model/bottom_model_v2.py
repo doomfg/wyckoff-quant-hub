@@ -19,7 +19,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 from src.common.http_utils import http_get_text
-from src.common.json_utils import dump_json, safe_float
+from src.common.json_utils import atomic_write_json, atomic_write_text, dump_json, safe_float
 from src.common.tz import is_market_closed_sh, is_weekday_sh, sh_timestamp, sh_today, sh_today_str
 
 BASE = REPO_ROOT / "data" / "bottom"
@@ -72,8 +72,7 @@ def fetch_csi300_history(start: str = "20150101") -> tuple[list[dict[str, Any]],
             out.append(r)
         out.sort(key=lambda x: x["date"])
         if out:
-            with open(CACHE_CSI, "w", encoding="utf-8") as fp:
-                json.dump(out, fp, ensure_ascii=False)
+            atomic_write_json(CACHE_CSI, out, ensure_ascii=False)
             return out, False
     except Exception as e:
         print(f"[WARN] CSI300 fetch failed ({e}), falling back to cache", file=sys.stderr)
@@ -725,15 +724,11 @@ def run(strict_date: bool = False) -> int:
     except Exception:
         pass
 
-    with open(DATA_DIR / f"{dstr}.json", "w", encoding="utf-8") as fp:
-        dump_json(result, fp, ensure_ascii=False, indent=2)
-    with open(BASE / "latest_v2.json", "w", encoding="utf-8") as fp:
-        dump_json(result, fp, ensure_ascii=False, indent=2)
+    atomic_write_json(DATA_DIR / f"{dstr}.json", result, ensure_ascii=False, indent=2)
+    atomic_write_json(BASE / "latest_v2.json", result, ensure_ascii=False, indent=2)
     md = render(result, today)
-    with open(REP_DIR / f"{dstr}.md", "w", encoding="utf-8") as fp:
-        fp.write(md)
-    with open(BASE / "latest_v2.md", "w", encoding="utf-8") as fp:
-        fp.write(md)
+    atomic_write_text(REP_DIR / f"{dstr}.md", md, encoding="utf-8")
+    atomic_write_text(BASE / "latest_v2.md", md, encoding="utf-8")
     print(md)
     print(f"\n[saved] data/bottom/data_v2/{dstr}.json | health={health}")
     return 0

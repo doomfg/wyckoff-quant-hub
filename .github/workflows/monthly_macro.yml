@@ -2,19 +2,28 @@ name: Monthly Macro Data Fetch
 
 on:
   schedule:
-    # 09:30 CST on 15th (PBOC household long-term loan)
-    - cron: '30 1 15 * *'
-    # 09:00 CST on 28th (NBS industrial revenue & inventory)
-    - cron: '0 1 28 * *'
+    # 18:30 CST on 14th-18th (PBOC household long-term loan multi-day retry window)
+    - cron: '30 10 14-18 * *'
+    # 11:00 CST on 27th-30th (NBS industrial revenue & inventory multi-day retry window)
+    - cron: '0 3 27-30 * *'
   workflow_dispatch:
     inputs:
       task:
-        description: 'Task to run (auto / home_loan / industry)'
+        description: 'Task to run'
+        type: choice
         required: false
         default: 'auto'
+        options:
+          - auto
+          - home_loan
+          - industry
 
 permissions:
   contents: write
+
+concurrency:
+  group: daily-quant-pipeline
+  cancel-in-progress: false
 
 jobs:
   fetch-macro:
@@ -36,19 +45,30 @@ jobs:
         run: python -m pip install -r requirements.txt
 
       - name: Run monthly macro fetcher
+        env:
+          TASK: ${{ inputs.task || 'auto' }}
         run: |
-          TASK="${{ github.event.inputs.task || 'auto' }}"
           DOM="$(date +%d)"
-          if [ "$TASK" = "home_loan" ] || { [ "$TASK" = "auto" ] && [ "$DOM" = "15" ]; }; then
+          if [ "$TASK" = "home_loan" ] || { [ "$TASK" = "auto" ] && [ "$DOM" -ge 14 ] && [ "$DOM" -le 18 ]; }; then
             python src/bottom_model/fetch_home_loan.py
           fi
-          if [ "$TASK" = "industry" ] || { [ "$TASK" = "auto" ] && [ "$DOM" = "28" ]; }; then
+          if [ "$TASK" = "industry" ] || { [ "$TASK" = "auto" ] && [ "$DOM" -ge 27 ] && [ "$DOM" -le 30 ]; }; then
             python src/bottom_model/fetch_industry.py
           fi
 
       - name: Refresh Bottom Model and Workbench
         run: |
-          python src/bottom_model/bottom_model_v2.py
+          CHANGED="$(git status --porcelain data/bottom/household_loan.json data/bottom/industry_data.json)"
+          DOW="$(date +%u)"
+          if [ -z "$CHANGED" ]; then
+            echo "No monthly macro data files changed; skipping bottom model refresh."
+            exit 0
+          fi
+          if [ "$DOW" -ge 6 ]; then
+            echo "Weekend run; skipping bottom_model_v2 refresh until next trading day."
+            exit 0
+          fi
+          python src/bottom_model/bottom_model_v2.py --strict-date
           python src/workbench/build_site.py
 
       - name: Commit and push updates
@@ -61,4 +81,11 @@ jobs:
             exit 0
           fi
           git commit -m "chore(macro): monthly update $(date +%Y-%m-%d)"
-          git push
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash && git push; then
+              exit 0
+            fi
+            echo "Push attempt ${attempt} failed; retrying..."
+            sleep 5
+          done
+          exit 1

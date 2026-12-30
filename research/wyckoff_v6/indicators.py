@@ -207,6 +207,58 @@ def _compute_position_sheet_4line(
     }
 
 
+def _compute_pf_columns(
+    high: np.ndarray,
+    low: np.ndarray,
+    valid: np.ndarray,
+    box_size: np.ndarray,
+    reversal_boxes: int = 1,
+    window: int = 40,
+) -> np.ndarray:
+    """Strictly causal Point & Figure X/O reversal-column count over a rolling window."""
+    T, N = high.shape
+    out = np.zeros((T, N), dtype=np.float64)
+    rev_n = max(1, int(reversal_boxes))
+    for j in range(N):
+        col_id = 0
+        direction = 0  # +1 = X (rising), -1 = O (falling)
+        extreme = np.nan
+        col_hist: list[int] = []
+        for t in range(T):
+            if not valid[t, j] or not np.isfinite(box_size[t, j]) or box_size[t, j] <= 0:
+                col_hist.append(col_id if col_id > 0 else 0)
+                if len(col_hist) > window:
+                    col_hist.pop(0)
+                out[t, j] = float(len({c for c in col_hist if c > 0}))
+                continue
+            bx = float(box_size[t, j])
+            h = float(high[t, j])
+            l = float(low[t, j])
+            if direction == 0:
+                col_id = 1
+                direction = 1
+                extreme = h
+            elif direction == 1:
+                if h > extreme:
+                    extreme = h
+                elif extreme - l >= rev_n * bx:
+                    col_id += 1
+                    direction = -1
+                    extreme = l
+            else:
+                if l < extreme:
+                    extreme = l
+                elif h - extreme >= rev_n * bx:
+                    col_id += 1
+                    direction = 1
+                    extreme = h
+            col_hist.append(col_id)
+            if len(col_hist) > window:
+                col_hist.pop(0)
+            out[t, j] = float(len({c for c in col_hist if c > 0}))
+    return out
+
+
 def compute_indicators(panel: MarketPanel) -> dict[str, Any]:
     O, H, L, C, V = panel.open, panel.high, panel.low, panel.close, panel.vol
     valid = panel.valid
@@ -380,20 +432,19 @@ def compute_indicators(panel: MarketPanel) -> dict[str, Any]:
         avg_dnv = np.where(cnt_d > 0, sum_dnv / cnt_d, np.nan)
         vol_order_ratio = np.where(avg_dnv > 0, avg_upv / avg_dnv, np.nan)
 
-    # Adaptive 1-box / 3-box P&F causal horizontal target proxy (《擒庄》ch10-13)
-    # Count consolidation width using rolling tight range age (capped 80) / column compression
-    box_width = np.where(piv["box_low"] > 0, (piv["box_high"] - piv["box_low"]) / piv["box_low"], np.nan)
-    tight_day = (valid & (range_pct <= 0.035)).astype(np.float64)
-    # Consecutive range persistence proxy: sum of tight days in last 40 bars
-    n_cols_1 = pd.DataFrame(tight_day).rolling(40, min_periods=10).sum().to_numpy()
-    # 3-box column count is roughly fewer reversals (~1/3 of 1-box count)
-    n_cols_3 = np.maximum(1.0, np.floor(n_cols_1 / 3.0))
+    # Strictly causal 1-box and 3-box P&F X/O reversal-column horizontal target (《擒庄》ch10-13)
     box_1 = np.maximum(0.01, 0.35 * atr20)
     box_3 = 3.0 * box_1
+    n_cols_1 = _compute_pf_columns(H, L, valid, box_1, reversal_boxes=1, window=40)
+    n_cols_3 = _compute_pf_columns(H, L, valid, box_1, reversal_boxes=3, window=40)
     move_1 = n_cols_1 * box_1
     move_3 = n_cols_3 * box_3
     with np.errstate(divide="ignore", invalid="ignore"):
-        pf_agree = np.abs(move_1 - move_3) / np.maximum(np.maximum(move_1, move_3), 1e-9) <= 0.30
+        pf_agree = (
+            (n_cols_1 >= 3.0)
+            & (n_cols_3 >= 1.0)
+            & (np.abs(move_1 - move_3) / np.maximum(np.maximum(move_1, move_3), 1e-9) <= 0.30)
+        )
     pf_target_move = np.where(pf_agree, np.minimum(move_1, move_3), 0.7 * np.minimum(move_1, move_3))
 
     # 60d range position & 20d avg range (volatility filter)

@@ -16,6 +16,7 @@ Key features:
 from __future__ import annotations
 
 import csv
+import io
 import json
 import sys
 import time
@@ -28,7 +29,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-from src.common.json_utils import dump_json
+from src.common.json_utils import atomic_write_json, atomic_write_text, dump_json
 from src.common.tz import is_market_closed_sh, sh_timestamp, sh_today, sh_today_str
 
 CONFIG_UNIVERSE_45 = REPO_ROOT / "config" / "universe_45.json"
@@ -134,10 +135,11 @@ def _write_csv_bars(code: str, rows: list[tuple[str, float, float, float, float,
         if r[0] and r[1] > 0 and r[2] > 0 and r[4] > 0 and r[3] >= max(r[1], r[2]) and r[4] <= min(r[1], r[2]) and r[5] >= 0
     }
     ordered = [by_date[k] for k in sorted(by_date)]
-    with open(p, "w", newline="", encoding="utf-8") as fp:
-        w = csv.writer(fp)
-        w.writerow(["date", "open", "close", "high", "low", "vol"])
-        w.writerows(ordered)
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["date", "open", "close", "high", "low", "vol"])
+    w.writerows(ordered)
+    atomic_write_text(p, buf.getvalue(), encoding="utf-8", newline="")
 
 
 def _fetch_tencent_kline(code: str, count: int = 120, is_index: bool = False) -> list[tuple[str, float, float, float, float, float]]:
@@ -556,8 +558,7 @@ def update_all(days: int = 90, sleep_sec: float = 0.0, include_benchmark: bool =
             if not any((x.get("ref_date"), x.get("ratio")) == key for x in bucket):
                 bucket.append(ev)
                 bucket.sort(key=lambda x: x.get("ref_date", ""))
-        with open(QFQ_ADJ_FILE, "w", encoding="utf-8") as fp:
-            dump_json(existing_adj, fp, ensure_ascii=False, indent=2)
+        atomic_write_json(QFQ_ADJ_FILE, existing_adj, ensure_ascii=False, indent=2)
 
     updated.sort()
     refetched_full.sort()
@@ -582,8 +583,7 @@ def update_all(days: int = 90, sleep_sec: float = 0.0, include_benchmark: bool =
         "stale_details": {c: latest_by_code.get(c) for c in stale_codes},
         "latest_by_code": latest_by_code,
     }
-    with open(STATUS_FILE, "w", encoding="utf-8") as fp:
-        dump_json(status, fp, ensure_ascii=False, indent=2)
+    atomic_write_json(STATUS_FILE, status, ensure_ascii=False, indent=2)
     return status
 
 

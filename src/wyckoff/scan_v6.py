@@ -22,7 +22,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-from src.common.json_utils import dump_json, should_update_latest
+from src.common.json_utils import atomic_write_json, dump_json, should_update_latest
 from src.common.market_data import benchmark_code, load_status, load_universe, read_csv_bars
 from src.common.tz import sh_timestamp
 
@@ -613,11 +613,9 @@ def scan(target_date: str | None = None) -> dict[str, Any]:
         ),
     }
 
-    with open(SCANS_DIR / f"{canonical}.json", "w", encoding="utf-8") as fp:
-        dump_json(payload, fp, ensure_ascii=False, indent=2)
+    atomic_write_json(SCANS_DIR / f"{canonical}.json", payload, ensure_ascii=False, indent=2)
     if should_update_latest(SCANS_DIR / "latest.json", canonical, target_date):
-        with open(SCANS_DIR / "latest.json", "w", encoding="utf-8") as fp:
-            dump_json(payload, fp, ensure_ascii=False, indent=2)
+        atomic_write_json(SCANS_DIR / "latest.json", payload, ensure_ascii=False, indent=2)
 
     print(
         f"[scan_v6] {canonical} | scanned={scanned}/{len(stocks)} | "

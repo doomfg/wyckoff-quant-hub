@@ -29,7 +29,7 @@ from src.common.market_data import (
 from src.common.json_utils import dump_json, should_update_latest
 from src.common.tz import is_market_closed_sh, is_weekday_sh, sh_timestamp, sh_today_str
 
-SCANS_DIR = REPO_ROOT / "data" / "wyckoff" / "scans"
+SCANS_DIR = REPO_ROOT / "data" / "wyckoff" / "scans_v5"
 SCANS_DIR.mkdir(parents=True, exist_ok=True)
 
 
