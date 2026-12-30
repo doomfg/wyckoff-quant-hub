@@ -31,8 +31,8 @@
    - 若今天 >= 16 日且 data/bottom/household_loan.json 缺失上月 ok 记录，检索央行上月《金融统计数据报告》核实“住户部门中长期贷款增加/减少X亿元”（区分正负，勿混淆同比多增），仅在有权威来源时补入；
    - 若今天 >= 29 日且 data/bottom/industry_data.json 缺失上月数据，检索统计局《全国规模以上工业企业利润》核实营收累计同比与产成品存货同比并补入。
 4. 【季度条件触发 · 高分红科技股估值锚】仅当今天北京时间月份 ∈ {1, 5, 9, 11} 且日期 ∈ 1..7（每年 4 次，财报季首个周日）时执行；其余周日直接跳过本步：
-   - 读取 config/watchlist_tech.json，逐只检索 12 只科技股最新正式季报/年报（或 1 月业绩预告）扣非净利润、同比增速与分红率；
-   - 核验 est_override 中的 est_year 与修正利润值是否过时或明显偏离最新财报节奏，仅在确有需要时更新 config/watchlist_tech.json。
+   - 读取 config/watchlist_tech.json（主池 `stocks` 11 只与暂缓观察池 `paused_stocks` 分层），逐只检索最新正式季报/年报（或 1 月业绩预告）扣非净利润、同比增速、分红率、3年FCF覆盖及股权再融资情况；
+   - 核验 est_override 中的 est_year 与修正利润值是否过时（仅适用于尚未发布年报的当年预期；正式年报公布后脚本自动失效并标黄提示清理），按需更新 `est_override`、`normal_profit_yi`、`target_div_yield_pct` 或调整 `paused_stocks`。
 5. 【提交 PR】若以上均无实质变更，仅输出核查摘要结束，不提 PR；若有变更，创建分支 chore/weekly-review-<YYYYMMDD>，提交涉及的 JSON 变更，若修改了底部模型数据则运行 `python3 src/bottom_model/bottom_model_v2.py` 预览新旧评分对比（不提交生成的 data_v2/reports_v2），向 main 发起 Pull Request，PR 描述列明每条变更依据、来源 URL 及评分/估值前后对比。
 ```
 

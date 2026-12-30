@@ -233,6 +233,7 @@ def build() -> dict[str, Any]:
             "market_stale_details": market_status.get("stale_details", {}),
             "bottom_health": (bm_latest or {}).get("data_health", {}),
             "policy_alerts": (bm_latest or {}).get("policy_alerts", {}),
+            "watchlist_health": (wl_latest or {}).get("data_health", {}),
             "liquidity_health": (liq_latest or {}).get("data_health", {}),
             "wyckoff_intraday_health": {
                 "date": ia_cur.get("date"),

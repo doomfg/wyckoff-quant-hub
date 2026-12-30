@@ -51,6 +51,28 @@
     return 'badge-gray';
   }
 
+  function actionBadge(level) {
+    if (level === 'green') return 'badge-green';
+    if (level === 'blue') return 'badge-blue';
+    if (level === 'yellow') return 'badge-yellow';
+    if (level === 'red') return 'badge-red';
+    return 'badge-gray';
+  }
+
+  function wyStageBadge(wy) {
+    if (!wy || !wy.available) return { cls: 'badge-gray', text: '-' };
+    const lv = wy.stage_level;
+    const cls = lv === 'ok' ? 'badge-green' : (lv === 'info' ? 'badge-blue' : (lv === 'warn' ? 'badge-yellow' : (lv === 'bad' ? 'badge-red' : 'badge-gray')));
+    return { cls, text: wy.stage || '-' };
+  }
+
+  function flagTagClass(flag) {
+    if (flag === '高股息垫' || flag === 'PEG≤1') return 'tag-mini tag-mini-ok';
+    if (flag === '周期反弹' || flag === '单年现金流承压' || flag === '待清override' || flag === '股息估算') return 'tag-mini tag-mini-warn';
+    if (flag === '增速转负' || flag === '高再融资') return 'tag-mini tag-mini-bad';
+    return 'tag-mini';
+  }
+
   function destroyChart(key) {
     if (state.charts[key]) {
       state.charts[key].destroy();
@@ -64,26 +86,44 @@
     const failed = Number(h.market_failed_count || 0);
     const bmH = h.bottom_health || {};
     const pa = h.policy_alerts || {};
+    const wlH = h.watchlist_health || {};
     const liqH = h.liquidity_health || {};
     const bmWarn = Object.values(bmH).filter((v) => String(v).startsWith('err') || String(v).startsWith('fallback')).length;
     const polWarn = pa.needs_review ? 1 : 0;
+    const wlTotal = Number(wlH.total_stocks || 0);
+    const wlApiFail = wlTotal > 0 ? (
+      (Number(wlH.quotes_ok ?? wlTotal) < wlTotal ? 1 : 0) +
+      (Number(wlH.income_ok ?? wlTotal) < wlTotal ? 1 : 0) +
+      (Number(wlH.balance_ok ?? wlTotal) < wlTotal ? 1 : 0) +
+      (Number(wlH.cashflow_ok ?? wlTotal) < wlTotal ? 1 : 0) +
+      (Number(wlH.cpd_ok ?? wlTotal) < wlTotal ? 1 : 0) +
+      (Number(wlH.dividend_ok ?? wlTotal) < wlTotal ? 1 : 0) +
+      (Number(wlH.refi_ok ?? wlTotal) < wlTotal ? 1 : 0)
+    ) : 0;
+    const wlErrCnt = (wlH.errors || []).length;
+    const wlStaleOv = (wlH.stale_overrides || []).length;
+    const wlWarn = wlApiFail + (wlErrCnt > 0 ? 1 : 0) + (wlStaleOv > 0 ? 1 : 0);
     const liqErrs = Object.keys(liqH.errors || {}).length;
+    const wlNote = wlTotal > 0 ? ` | 估值池: ${wlH.quotes_ok ?? 0}/${wlTotal} (ROE ${wlH.cpd_ok ?? 0}, 分红 ${wlH.dividend_ok ?? 0}, 再融资 ${wlH.refi_ok ?? 0}, 威科夫 ${wlH.wyckoff_ok ?? 0})` : '';
     const liqNote = liqH.us_total || liqH.cn_total ? ` | 流动性: US ${liqH.us_ok ?? 0}/${liqH.us_total ?? 0}, CN ${liqH.cn_ok ?? 0}/${liqH.cn_total ?? 0}` : '';
     const pill = $('healthPill');
-    if (stale === 0 && failed === 0 && bmWarn === 0 && polWarn === 0 && liqErrs === 0) {
+    if (stale === 0 && failed === 0 && bmWarn === 0 && polWarn === 0 && wlWarn === 0 && liqErrs === 0) {
       pill.className = 'pill pill-ok';
       pill.textContent = `数据健康 · 行情 ${h.market_canonical_date || '-'}`;
-      pill.title = `行情、底部、估值、中美流动性均正常${liqNote}`;
-    } else if (stale === 0 && failed === 0 && bmWarn === 0 && liqErrs === 0 && polWarn === 1) {
+      pill.title = `行情、底部、估值、中美流动性均正常${wlNote}${liqNote}`;
+    } else if (stale === 0 && failed === 0 && bmWarn === 0 && wlWarn === 0 && liqErrs === 0 && polWarn === 1) {
       pill.className = 'pill pill-warn';
       const expN = (pa.expiring_soon || []).length;
       pill.textContent = expN > 0 ? `政策库待复核 · ${expN}条临期` : `政策库超期未复核(${pa.review_age_days ?? '?'}天)`;
-      pill.title = `最近复核: ${pa.last_reviewed_at || '未知'} | 临期条目: ${expN}${liqNote}`;
+      pill.title = `最近复核: ${pa.last_reviewed_at || '未知'} | 临期条目: ${expN}${wlNote}${liqNote}`;
     } else {
       pill.className = 'pill pill-warn';
-      pill.textContent = `部分降级 · 滞后${stale} 失败${failed} 指标回退${bmWarn}${liqErrs ? ` 流动性异常${liqErrs}` : ''}`;
+      const extra = [];
+      if (wlWarn > 0) extra.push(wlStaleOv > 0 && wlApiFail === 0 && wlErrCnt === 0 ? `待清override${wlStaleOv}` : `估值异常${wlErrCnt || wlApiFail}`);
+      if (liqErrs) extra.push(`流动性异常${liqErrs}`);
+      pill.textContent = `部分降级 · 滞后${stale} 失败${failed} 指标回退${bmWarn}${extra.length ? ' ' + extra.join(' ') : ''}`;
       const details = h.market_stale_details ? JSON.stringify(h.market_stale_details) : '';
-      pill.title = `滞后标的: ${details} | 底部模型状态: ${JSON.stringify(bmH)} | 政策库: ${JSON.stringify(pa)}${liqNote}`;
+      pill.title = `滞后标的: ${details} | 底部模型状态: ${JSON.stringify(bmH)} | 政策库: ${JSON.stringify(pa)} | 估值健康: ${JSON.stringify(wlH)}${liqNote}`;
     }
     $('footerMeta').textContent = `最近构建：${state.manifest?.generated_at || '-'} (Asia/Shanghai) · 行情最新日：${h.market_canonical_date || '-'}`;
   }
@@ -109,10 +149,21 @@
 
     const wl = state.watchlist;
     if (wl) {
-      const top = (wl.items || [])[0];
+      const items = wl.items || [];
+      const top = items[0];
+      const nearest = items.length ? items.reduce((a, b) => ((b.dist_to_buy_pct ?? 999) < (a.dist_to_buy_pct ?? 999) ? b : a), items[0]) : null;
+      const rightCnt = Number(wl.right_side_buy_count || 0);
       $('kpiWlDate').textContent = wl.date;
-      $('kpiWlMain').innerHTML = `${wl.in_buy_or_heavy ?? 0} <span class="small muted">买入/重仓</span>`;
-      $('kpiWlSub').textContent = top ? `最近买点：${top.name} (${top.dist_to_buy_pct >= 0 ? '+' : ''}${top.dist_to_buy_pct}%)` : '暂无数据';
+      $('kpiWlMain').innerHTML = `${wl.in_buy_or_heavy ?? 0} <span class="small muted">买入/重仓</span>${rightCnt > 0 ? ` <span class="badge badge-green" style="font-size:11px;vertical-align:middle">右侧${rightCnt}</span>` : ''}`;
+      if (top && nearest) {
+        const nearDist = `${nearest.dist_to_buy_pct >= 0 ? '+' : ''}${nearest.dist_to_buy_pct}%`;
+        const topAct = top.action_label || top.zone;
+        $('kpiWlSub').textContent = top.code === nearest.code
+          ? `首选：${top.name}(${topAct}) · 距买点${nearDist}`
+          : `首选：${top.name}(${topAct}) · 最近买点：${nearest.name}(${nearDist})`;
+      } else {
+        $('kpiWlSub').textContent = '暂无数据';
+      }
     }
 
     const liq = state.liquidity;
@@ -254,7 +305,7 @@
     $('navChartMeta').textContent = lastNav ? `最新 ${fmtMoney(lastNav.nav)} (${fmtPct(lastNav.ret_pct)})` : '';
 
     const wlItems = (state.watchlist?.items || []).slice(0, 6);
-    $('ovWlTop').innerHTML = renderWlTableHtml(wlItems);
+    $('ovWlTop').innerHTML = renderWlTableHtml(wlItems, true);
 
     const liq = state.liquidity;
     if (liq && (liq.us || liq.cn)) {
@@ -476,9 +527,29 @@
     $('bmDetailsGrid').innerHTML = cards.join('');
   }
 
-  function renderWlTableHtml(items) {
+  function renderWlTableHtml(items, compact = false) {
     if (!items.length) return `<div class="empty">无匹配标的。</div>`;
-    return `<table><thead><tr><th>#</th><th>公司</th><th class="num">现价</th><th class="num">涨跌</th><th class="num">重仓位</th><th class="num">买入位</th><th class="num">距买点</th><th>估值位置</th><th>当期估值</th><th>区域</th><th>说明</th></tr></thead><tbody>` +
+    if (compact) {
+      return `<table><thead><tr><th>#</th><th>公司</th><th class="num">现价</th><th class="num">买入位</th><th class="num">距买点</th><th class="num">股息率</th><th>威科夫时机</th><th>行动建议</th></tr></thead><tbody>` +
+        items.map((r) => {
+          const wy = wyStageBadge(r.wyckoff);
+          const actTxt = r.action_label || r.zone;
+          const actCls = r.action_level ? actionBadge(r.action_level) : zoneBadge(r.zone);
+          const divTxt = r.div_yield_pct != null ? `${fmt(r.div_yield_pct, 2)}%` : '-';
+          return `<tr>
+            <td>${r.priority ?? '-'}</td>
+            <td><strong>${esc(r.name)}</strong><div class="muted small">${esc(r.code)} · ${esc(r.type)}</div></td>
+            <td class="num">${fmt(r.price)}</td>
+            <td class="num"><strong>${fmt(r.buy_price)}</strong></td>
+            <td class="num ${r.dist_to_buy_pct <= 0 ? 'down' : ''}">${r.dist_to_buy_pct >= 0 ? '+' : ''}${fmt(r.dist_to_buy_pct, 1)}%</td>
+            <td class="num">${divTxt}</td>
+            <td><span class="badge ${wy.cls}">${esc(wy.text)}</span></td>
+            <td><span class="badge ${actCls}">${esc(actTxt)}</span></td>
+          </tr>`;
+        }).join('') + `</tbody></table>`;
+    }
+
+    return `<table><thead><tr><th>#</th><th>公司</th><th class="num">现价/涨跌</th><th class="num">买入/重仓</th><th>距买点 &amp; 估值位置</th><th>当期估值</th><th class="num">股息/分红</th><th class="num">质地/综合</th><th>威科夫时机</th><th>行动建议</th></tr></thead><tbody>` +
       items.map((r) => {
         const minP = r.heavy_price * 0.9;
         const maxP = Math.max(r.watch_high, r.price) * 1.05;
@@ -486,31 +557,109 @@
         const zL = Math.max(0, Math.min(100, ((r.heavy_price - minP) / span) * 100));
         const zW = Math.max(0, Math.min(100 - zL, ((r.buy_price - r.heavy_price) / span) * 100));
         const pin = Math.max(0, Math.min(100, ((r.price - minP) / span) * 100));
+
+        const flagsHtml = (r.flags || []).slice(0, 4).map((f) => `<span class="${flagTagClass(f)}">${esc(f)}</span>`).join('');
+        const buyTip = `PE买点: ${r.pe_buy_price != null ? fmt(r.pe_buy_price) : fmt(r.buy_price)} | 股息参考买点(${r.target_div_yield_pct ?? '-'}%): ${r.div_buy_price != null ? fmt(r.div_buy_price) : '-'} | 重仓折扣: ${r.heavy_discount != null ? fmt(r.heavy_discount, 2) : '0.88'} | 上沿: ${fmt(r.watch_high)}`;
+        const divTip = `来源: ${r.div_source || '-'} | FY派现: ${r.fy_div_cash_yi != null ? r.fy_div_cash_yi + '亿' : '-'} | TTM股息: ${r.ttm_div_yield_pct != null ? r.ttm_div_yield_pct + '%' : '-'} | 连红: ${r.dividend_years ?? '-'}年 | 1Y/3Y FCF覆盖: ${r.fcf_div_cover_1y ?? '-'}x / ${r.fcf_div_cover_3y ?? '-'}x | 近5年股权再融资: ${r.refi_5y_yi != null ? r.refi_5y_yi + '亿' : '-'}`;
+        const qTip = `ROE(${r.roe_year || '-'}): ${r.roe_pct != null ? r.roe_pct + '%' : '-'} | 毛利: ${r.gross_margin_pct != null ? r.gross_margin_pct + '%' : '-'} | 负债率: ${r.debt_ratio_pct != null ? r.debt_ratio_pct + '%' : '-'} | 估值/质量/趋势分: ${r.score_val ?? '-'}/${r.score_quality ?? '-'}/${r.score_trend ?? '-'} | 连续正盈利: ${r.positive_profit_years ?? '-'}年`;
+        const wy = wyStageBadge(r.wyckoff);
+        const w = r.wyckoff || {};
+        const wyTip = w.available
+          ? `日期: ${w.date} | MA20: ${w.ma20_dist_pct >= 0 ? '+' : ''}${w.ma20_dist_pct}% | MA60: ${w.ma60_dist_pct >= 0 ? '+' : ''}${w.ma60_dist_pct}% | MA200: ${w.ma200_dist_pct != null ? (w.ma200_dist_pct >= 0 ? '+' : '') + w.ma200_dist_pct + '%' : '-'} | 60日位: ${w.pos_60} | RS跌/涨: ${w.rs_down_60_pct ?? '-'}% / ${w.rs_up_60_pct ?? '-'}% | 5日信号: ${w.signal_5d || (w.golden_pit_5d ? '地量黄金坑' : '无')}`
+          : '无本地日线数据';
+        const actTxt = r.action_label || r.zone;
+        const actCls = r.action_level ? actionBadge(r.action_level) : zoneBadge(r.zone);
+        const tierTag = r.rank_tier ? `T${r.rank_tier}` : '';
+        const pegLine = r.peg != null ? ` · PEG ${fmt(r.peg, 2)}` : '';
+        const yoyLine = r.est_yoy_pct != null ? ` (${r.est_yoy_pct >= 0 ? '+' : ''}${fmt(r.est_yoy_pct, 0)}%)` : '';
+        const divMain = r.div_yield_pct != null ? `${fmt(r.div_yield_pct, 2)}%` : '-';
+        const paySub = r.payout_ratio_pct != null ? `分红 ${fmt(r.payout_ratio_pct, 0)}%` : '';
+        const qMain = r.quality_score != null ? fmt(r.quality_score, 1) : '-';
+        const totSub = r.score_total != null ? `综合 ${fmt(r.score_total, 1)}` : '';
+
         return `<tr>
-          <td>${r.priority}</td>
-          <td><strong>${esc(r.name)}</strong><div class="muted small">${esc(r.code)} · ${esc(r.type)}</div></td>
-          <td class="num">${fmt(r.price)}</td>
-          <td class="num ${r.chg_pct >= 0 ? 'up' : 'down'}">${fmtPct(r.chg_pct)}</td>
-          <td class="num">${fmt(r.heavy_price)}</td>
-          <td class="num"><strong>${fmt(r.buy_price)}</strong></td>
-          <td class="num ${r.dist_to_buy_pct <= 0 ? 'down' : ''}">${r.dist_to_buy_pct >= 0 ? '+' : ''}${fmt(r.dist_to_buy_pct, 1)}%</td>
-          <td style="white-space:nowrap"><span class="range-bar" title="重仓 ${r.heavy_price} | 买入 ${r.buy_price} | 上沿 ${r.watch_high}"><span class="range-zone" style="left:${zL}%;width:${zW}%"></span><span class="range-pin" style="left:${pin}%"></span></span><span class="small muted">${esc(r.range_label)}</span></td>
-          <td class="small">${esc(r.val_metric)}<div class="muted" style="font-size:11px">${esc(r.est_source || '')}</div></td>
-          <td><span class="badge ${zoneBadge(r.zone)}">${esc(r.zone)}</span></td>
-          <td class="small muted" style="max-width:220px">${esc(r.note)}</td>
+          <td>${r.priority ?? '-'}${tierTag ? `<div class="muted" style="font-size:10px">${tierTag}</div>` : ''}</td>
+          <td title="${esc(r.note || '')}"><strong>${esc(r.name)}</strong><div class="muted small">${esc(r.code)} · ${esc(r.type)}</div>${flagsHtml ? `<div class="flag-row">${flagsHtml}</div>` : ''}</td>
+          <td class="num">${fmt(r.price)}<div class="small ${r.chg_pct >= 0 ? 'up' : 'down'}">${fmtPct(r.chg_pct)}</div></td>
+          <td class="num" title="${esc(buyTip)}"><strong>${fmt(r.buy_price)}</strong><div class="muted small">重仓 ${fmt(r.heavy_price)}</div></td>
+          <td style="white-space:nowrap">
+            <div class="small ${r.dist_to_buy_pct <= 0 ? 'down' : ''}"><strong>${r.dist_to_buy_pct >= 0 ? '+' : ''}${fmt(r.dist_to_buy_pct, 1)}%</strong> <span class="muted">(${esc(r.range_label)})</span></div>
+            <span class="range-bar" title="重仓 ${r.heavy_price} | 买入 ${r.buy_price} | 上沿 ${r.watch_high}"><span class="range-zone" style="left:${zL}%;width:${zW}%"></span><span class="range-pin" style="left:${pin}%"></span></span>
+          </td>
+          <td class="small">${esc(r.val_metric)}<div class="muted" style="font-size:11px">${esc(r.est_source || '')}${esc(pegLine)}${esc(yoyLine)}</div></td>
+          <td class="num" title="${esc(divTip)}"><strong>${divMain}</strong><div class="muted" style="font-size:11px">${esc(paySub)}</div></td>
+          <td class="num" title="${esc(qTip)}"><strong>${qMain}</strong><div class="muted" style="font-size:11px">${esc(totSub)}</div></td>
+          <td title="${esc(wyTip)}"><span class="badge ${wy.cls}">${esc(wy.text)}</span>${w.available && w.ma60_dist_pct != null ? `<div class="muted" style="font-size:11px">MA60 ${w.ma60_dist_pct >= 0 ? '+' : ''}${w.ma60_dist_pct}%</div>` : ''}</td>
+          <td><span class="badge ${actCls}">${esc(actTxt)}</span><div style="margin-top:3px"><span class="badge ${zoneBadge(r.zone)}">${esc(r.zone)}</span></div></td>
         </tr>`;
       }).join('') + `</tbody></table>`;
   }
 
   function renderWatchlist() {
+    const wl = state.watchlist || {};
     const q = ($('wlSearch')?.value || '').trim().toLowerCase();
     const zf = $('wlZoneFilter')?.value || 'all';
-    let items = [...(state.watchlist?.items || [])];
+    let items = [...(wl.items || [])];
     if (q) items = items.filter((x) => x.name.toLowerCase().includes(q) || x.code.includes(q));
     if (zf === 'buy') items = items.filter((x) => x.zone === '重仓区' || x.zone === '买入区');
     if (zf === 'watch') items = items.filter((x) => x.zone === '观察区');
     if (zf === 'high') items = items.filter((x) => x.zone === '偏高');
-    $('wlTableWrap').innerHTML = renderWlTableHtml(items);
+
+    const metaEl = $('wlMeta');
+    if (metaEl) {
+      if (wl.methodology_version) {
+        const bm = wl.benchmark || {};
+        const bmTxt = bm.available ? `沪深300 ${fmt(bm.close)}（${bm.regime_label || '-'}）` : '';
+        metaEl.textContent = `v${wl.methodology_version} · 锚定: ${wl.dual_anchor_mode || 'pe_primary'}（PE主锚，股息买点作安全垫参考） · 体检全过 ${wl.gate_pass_count ?? 0}/${wl.total_count ?? 0} · 右侧可买 ${wl.right_side_buy_count ?? 0}${bmTxt ? ' · ' + bmTxt : ''}`;
+      } else {
+        metaEl.textContent = '';
+      }
+    }
+    $('wlTableWrap').innerHTML = renderWlTableHtml(items, false);
+
+    // Gate alerts + stale overrides
+    const gateCard = $('wlGateCard');
+    const gateEl = $('wlGateAlerts');
+    if (gateCard && gateEl) {
+      const flagged = (wl.items || []).filter((r) => r.gate_pass === false && (r.gate_reasons || []).length);
+      const staleOvs = (wl.data_health || {}).stale_overrides || [];
+      if (flagged.length || staleOvs.length) {
+        gateCard.style.display = '';
+        let html = '';
+        if (staleOvs.length) {
+          html += `<div class="callout callout-warn" style="margin-bottom:8px">⚠️ <strong>过期 est_override 已自动失效</strong>：${staleOvs.map((o) => `${esc(o.name)}(${esc(o.code)}, ${o.est_year}年报已公布)`).join('、')}</div>`;
+        }
+        if (flagged.length) {
+          html += `<ul class="detail-list">` + flagged.map((r) => `<li><strong>${esc(r.name)} (${esc(r.code)})</strong>：${esc((r.gate_reasons || []).join('；'))}</li>`).join('') + `</ul>`;
+        }
+        gateEl.innerHTML = html;
+      } else {
+        gateCard.style.display = 'none';
+      }
+    }
+
+    // Paused pool card
+    const pausedCard = $('wlPausedCard');
+    const pausedWrap = $('wlPausedWrap');
+    if (pausedCard && pausedWrap) {
+      const paused = wl.paused_items || [];
+      if (paused.length) {
+        pausedCard.style.display = '';
+        pausedWrap.innerHTML = `<table><thead><tr><th>公司</th><th class="num">现价</th><th class="num">观察买点</th><th class="num">距买点</th><th>当期估值</th><th class="num">ROE</th><th class="num">5年再融资</th><th>暂缓原因</th></tr></thead><tbody>` +
+          paused.map((r) => `<tr>
+            <td><strong>${esc(r.name)}</strong><div class="muted small">${esc(r.code)} · ${esc(r.type)}</div></td>
+            <td class="num">${fmt(r.price)}</td>
+            <td class="num">${fmt(r.buy_price)}</td>
+            <td class="num">${r.dist_to_buy_pct >= 0 ? '+' : ''}${fmt(r.dist_to_buy_pct, 1)}%</td>
+            <td class="small">${esc(r.val_metric)}</td>
+            <td class="num">${r.roe_pct != null ? fmt(r.roe_pct, 1) + '%' : '-'}</td>
+            <td class="num">${r.refi_5y_yi != null ? fmt(r.refi_5y_yi, 2) + '亿' : '-'}</td>
+            <td class="small muted">${esc(r.pause_reason || r.note || '-')}</td>
+          </tr>`).join('') + `</tbody></table>`;
+      } else {
+        pausedCard.style.display = 'none';
+      }
+    }
   }
 
   function renderUsLiqChart() {

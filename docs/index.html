@@ -114,7 +114,7 @@
         </div>
         <div class="card">
           <div class="card-head">
-            <h2>最接近买点的科技股 Top 6</h2>
+            <h2>高分红科技股优先监控 Top 6</h2>
             <button class="link-btn" data-jump="watchlist">查看全部 →</button>
           </div>
           <div class="table-wrap" id="ovWlTop"></div>
@@ -234,7 +234,22 @@
               </select>
             </div>
           </div>
+          <div class="wl-meta" id="wlMeta"></div>
           <div class="table-wrap" id="wlTableWrap"></div>
+        </div>
+        <div class="card" id="wlGateCard" style="display:none">
+          <div class="card-head">
+            <h2>体检提示 &amp; 配置维护提醒</h2>
+            <span class="muted small">模板门槛未全达标或待清理项（不静默删除）</span>
+          </div>
+          <div id="wlGateAlerts"></div>
+        </div>
+        <div class="card" id="wlPausedCard" style="display:none">
+          <div class="card-head">
+            <h2>暂缓跟踪 / 待反转观察池</h2>
+            <span class="muted small">与主排序物理隔离</span>
+          </div>
+          <div class="table-wrap" id="wlPausedWrap"></div>
         </div>
       </section>
 

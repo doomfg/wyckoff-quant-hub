@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30 02:40:53",
+  "generated_at": "2026-12-30 13:15:19",
   "timezone": "Asia/Shanghai",
   "wyckoff_version": "v6",
   "dates": {
@@ -114,6 +114,19 @@
         }
       ],
       "needs_review": true
+    },
+    "watchlist_health": {
+      "total_stocks": 12,
+      "quotes_ok": 12,
+      "income_ok": 12,
+      "balance_ok": 12,
+      "cashflow_ok": 12,
+      "cpd_ok": 12,
+      "dividend_ok": 12,
+      "refi_ok": 12,
+      "wyckoff_ok": 12,
+      "stale_overrides": [],
+      "errors": []
     },
     "liquidity_health": {
       "us_ok": 31,

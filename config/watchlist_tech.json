@@ -1,5 +1,53 @@
 {
-  "description": "高分红科技股估值监控（瑞芯微模板）",
+  "version": "2.1",
+  "description": "高分红科技股估值与威科夫时机监控 v2.1（瑞芯微模板：持续盈利 + 真分红 + 低融资 + 仍在成长）",
+  "rules": {
+    "dual_anchor_mode": "pe_primary",
+    "dual_anchor_pe_weight": 0.7,
+    "dual_anchor_div_weight": 0.3,
+    "score_weights": {
+      "valuation": 0.45,
+      "quality": 0.30,
+      "trend": 0.25
+    },
+    "max_debt_ratio_pct": 65.0,
+    "min_positive_profit_years": 3,
+    "min_dividend_years": 3,
+    "min_fcf_div_cover_3y": 0.8,
+    "max_equity_refi_to_div_5y": 1.0,
+    "peg_growth_cap_pct": 45.0,
+    "cyclical_yoy_flag_pct": 60.0,
+    "by_type": {
+      "成熟": {
+        "heavy_discount": 0.90,
+        "target_div_yield_pct": 3.5,
+        "min_payout_pct": 40.0,
+        "min_roe_pct": 12.0,
+        "min_yoy_pct": 0.0
+      },
+      "周期成长": {
+        "heavy_discount": 0.86,
+        "target_div_yield_pct": 3.0,
+        "min_payout_pct": 30.0,
+        "min_roe_pct": 12.0,
+        "min_yoy_pct": -5.0
+      },
+      "成长": {
+        "heavy_discount": 0.82,
+        "target_div_yield_pct": 1.2,
+        "min_payout_pct": 20.0,
+        "min_roe_pct": 10.0,
+        "min_yoy_pct": 10.0
+      },
+      "PB": {
+        "heavy_discount": 0.85,
+        "target_div_yield_pct": 2.5,
+        "min_payout_pct": 20.0,
+        "min_roe_pct": 6.0,
+        "min_yoy_pct": 0.0
+      }
+    }
+  },
   "est_override": {
     "est_year": 2026,
     "values_yi": {
@@ -20,6 +68,8 @@
       "pe_low": 20,
       "pe_high": 25,
       "normal_profit_yi": null,
+      "target_div_yield_pct": 1.8,
+      "est_payout_pct": 45.0,
       "note": "2026E按Q4持平修正(31.5亿)，现价中枢偏上"
     },
     {
@@ -29,6 +79,8 @@
       "pe_low": 15,
       "pe_high": 18,
       "normal_profit_yi": null,
+      "target_div_yield_pct": 3.5,
+      "est_payout_pct": 65.0,
       "note": "蓝筹，股息率支撑"
     },
     {
@@ -38,6 +90,8 @@
       "pe_low": 28,
       "pe_high": 35,
       "normal_profit_yi": null,
+      "target_div_yield_pct": 1.8,
+      "est_payout_pct": 55.0,
       "note": "高毛利；现价处5年PE 3%分位"
     },
     {
@@ -47,6 +101,8 @@
       "pe_low": 16,
       "pe_high": 20,
       "normal_profit_yi": null,
+      "target_div_yield_pct": 4.5,
+      "est_payout_pct": 80.0,
       "note": "2026E按Q3增速+6%修正(27.8亿)"
     },
     {
@@ -56,6 +112,8 @@
       "pe_low": 23,
       "pe_high": 30,
       "normal_profit_yi": null,
+      "target_div_yield_pct": 3.0,
+      "est_payout_pct": 75.0,
       "note": "2026E按Q4+50%修正(48.3亿)；利润含牛市成分"
     },
     {
@@ -65,6 +123,8 @@
       "pe_low": 18,
       "pe_high": 22,
       "normal_profit_yi": null,
+      "target_div_yield_pct": 2.5,
+      "est_payout_pct": 45.0,
       "note": "增速 5%，等深度回调"
     },
     {
@@ -74,6 +134,8 @@
       "pe_low": 22,
       "pe_high": 26,
       "normal_profit_yi": null,
+      "target_div_yield_pct": 2.0,
+      "est_payout_pct": 50.0,
       "note": "2026E按Q3+27%上修(10.9亿)"
     },
     {
@@ -83,6 +145,8 @@
       "pe_low": 35,
       "pe_high": 45,
       "normal_profit_yi": null,
+      "target_div_yield_pct": 1.0,
+      "est_payout_pct": 40.0,
       "note": "2026E按Q4持平修正(7.8亿)，买入位已上移"
     },
     {
@@ -92,6 +156,8 @@
       "pe_low": 40,
       "pe_high": 50,
       "normal_profit_yi": null,
+      "target_div_yield_pct": 1.0,
+      "est_payout_pct": 50.0,
       "note": "现价处5年PE 9%分位，等 40x 深度回调"
     },
     {
@@ -101,6 +167,8 @@
       "pe_low": 40,
       "pe_high": 48,
       "normal_profit_yi": null,
+      "target_div_yield_pct": 0.8,
+      "est_payout_pct": 35.0,
       "note": "2026E按Q3+167%上修(34亿)；现价5年PE 2%分位"
     },
     {
@@ -110,8 +178,12 @@
       "pe_low": 15,
       "pe_high": 18,
       "normal_profit_yi": 65.0,
+      "target_div_yield_pct": 3.0,
+      "est_payout_pct": 60.0,
       "note": "2026 利润含周期成分，按正常化 65 亿"
-    },
+    }
+  ],
+  "paused_stocks": [
     {
       "code": "300327",
       "name": "中颖电子",
@@ -119,7 +191,10 @@
       "pe_low": 2.0,
       "pe_high": 2.8,
       "normal_profit_yi": null,
-      "note": "业绩未反转，PB 体系，不建议"
+      "target_div_yield_pct": 2.5,
+      "est_payout_pct": 30.0,
+      "note": "业绩未反转，PB 体系，不建议",
+      "pause_reason": "业绩未反转（ROE低）、切为PB体系且近期股权定增违背低融资原则，暂不参与主排序"
     }
   ]
 }
