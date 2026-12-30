@@ -143,4 +143,11 @@ jobs:
             exit 0
           fi
           git commit -m "chore(daily): automated pipeline $(date +%Y-%m-%d)"
-          git push
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash && git push; then
+              exit 0
+            fi
+            echo "Push attempt ${attempt} failed; retrying..."
+            sleep 5
+          done
+          exit 1

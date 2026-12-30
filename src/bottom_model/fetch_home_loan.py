@@ -181,7 +181,7 @@ def search_pbc_site(month_label: str) -> tuple[float | None, str | None, str | N
     for href, title in links[:5]:
         if not _matches_target_month(re.sub(r"\s+", "", title), month_label):
             continue
-        url = href if href.startswith("http") else "https://www.pbc.gov.cn" + href
+        url = urllib.parse.urljoin(list_url, href)
         try:
             art = re.sub(r"<[^>]+>", "", http_get(url, timeout=20))
             val, snip = parse_household_long_loan(art, month_label)

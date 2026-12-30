@@ -111,8 +111,11 @@ def analyze_m5_bars(
     tail_open = float(tail_bars[0]["o"])
     tail30_vol_pct = tail_vol / total_vol * 100.0
     tail30_ret_pct = (close_last / tail_open - 1.0) * 100.0 if tail_open > 0 else 0.0
-    denom = max(close_last - open_day, 0.005 * close_last)
-    tail30_ret_share_pct = (close_last - tail_open) / denom * 100.0
+    if close_last > open_day:
+        denom = max(close_last - open_day, 0.005 * close_last)
+        tail30_ret_share_pct: float | None = round((close_last - tail_open) / denom * 100.0, 1)
+    else:
+        tail30_ret_share_pct = None
 
     first_open = float(first_bars[0]["o"])
     first_close = float(first_bars[-1]["c"])
@@ -124,11 +127,20 @@ def analyze_m5_bars(
     up_bar_vol_share_pct = up_vol / total_vol * 100.0
     dd_from_high_pct = (day_high - close_last) / day_high * 100.0
 
-    # Limit-up touch & open (board-break) counts
+    # Guard against historical unadjusted 5m vs qfq prev_close ex-rights mismatch
+    ex_rights_mismatch = False
+    eff_prev_close = prev_close
+    if eff_prev_close is not None and eff_prev_close > 0:
+        open_gap = abs(open_day / eff_prev_close - 1.0)
+        if open_gap > (float(limit_pct) / 100.0 + 0.05):
+            ex_rights_mismatch = True
+            eff_prev_close = None
+
+    # Exact A-share half-tick limit-up touch & open (board-break) counts
     limit_touch_count = 0
     limit_open_count = 0
-    if prev_close is not None and prev_close > 0:
-        lim_px = prev_close * (1.0 + float(limit_pct) / 100.0) - 0.015
+    if eff_prev_close is not None and eff_prev_close > 0:
+        lim_px = round(eff_prev_close * (1.0 + float(limit_pct) / 100.0) + 1e-8, 2) - 0.005
         for b in bars:
             if float(b["h"]) >= lim_px:
                 limit_touch_count += 1
@@ -157,12 +169,12 @@ def analyze_m5_bars(
     if limit_open_count > 0:
         summary += f" | 触板{limit_touch_count}次/炸板{limit_open_count}次"
 
-    return {
+    out_item: dict[str, Any] = {
         "bars_count": len(bars),
         "vwap": round(vwap, 3),
         "tail30_vol_pct": round(tail30_vol_pct, 1),
         "tail30_ret_pct": round(tail30_ret_pct, 2),
-        "tail30_ret_share_pct": round(tail30_ret_share_pct, 1),
+        "tail30_ret_share_pct": tail30_ret_share_pct,
         "close_vs_vwap_pct": round(close_vs_vwap_pct, 2),
         "above_vwap_ratio_pct": round(above_vwap_ratio_pct, 1),
         "up_bar_vol_share_pct": round(up_bar_vol_share_pct, 1),
@@ -174,6 +186,9 @@ def analyze_m5_bars(
         "level": level,
         "summary": summary,
     }
+    if ex_rights_mismatch:
+        out_item["ex_rights_mismatch"] = True
+    return out_item
 
 
 def _prev_close_before(code: str, target_date: str) -> float | None:

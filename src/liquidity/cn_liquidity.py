@@ -17,11 +17,10 @@ import json
 import math
 import re
 import sys
+import urllib.parse
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
-
-from bs4 import BeautifulSoup
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -75,12 +74,14 @@ def detect_calendar_disturbance(d: date) -> list[str]:
 
 def fetch_pboc_omo(limit: int = 8) -> dict[str, Any]:
     """Parse recent PBOC open market operation notices."""
-    idx_url = "http://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/index.html"
+    from bs4 import BeautifulSoup
+
+    idx_url = "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/index.html"
     html = _http_get_text(idx_url, timeout=12)
     links = re.findall(r'href="([^"]+\.html)"[^>]*title="([^"]*公开市场[^"]*)"', html)
     ops: list[dict[str, Any]] = []
     for href, title in links[:limit]:
-        u = href if href.startswith("http") else ("http://www.pbc.gov.cn" + href)
+        u = urllib.parse.urljoin(idx_url, href)
         try:
             art = _http_get_text(u, timeout=10)
             txt = BeautifulSoup(art, "lxml").get_text(" ", strip=True)
@@ -221,14 +222,30 @@ def _worst(statuses: list[str]) -> str:
     return "ok"
 
 
-def evaluate_cn_stance(dr007: float | None, anchor: float | None, r_dr_bp: float | None, gc_dr_bp: float | None) -> tuple[str, str]:
-    """Compute overall CN money-market stance from DR007 vs policy anchor & stratification spreads."""
+def evaluate_cn_stance(
+    dr007: float | None,
+    anchor: float | None,
+    r_dr_bp: float | None,
+    gc_dr_bp: float | None,
+    ncd_dr_bp: float | None = None,
+) -> tuple[str, str]:
+    """Compute overall CN money-market stance from DR vs policy anchor & stratification/NCD spreads."""
     if dr007 is None or anchor is None:
         return "na", "数据不足"
-    dev_bp = (dr007 - anchor) * 100.0
-    if dev_bp > 40 or (r_dr_bp is not None and r_dr_bp > 35) or (gc_dr_bp is not None and gc_dr_bp > 80):
+    dev_bp = round((dr007 - anchor) * 100.0, 6)
+    if (
+        dev_bp >= 40
+        or (r_dr_bp is not None and r_dr_bp >= 35)
+        or (gc_dr_bp is not None and gc_dr_bp >= 80)
+        or (ncd_dr_bp is not None and ncd_dr_bp >= 60)
+    ):
         return "alert", "偏紧"
-    if dev_bp > 20 or (r_dr_bp is not None and r_dr_bp >= 15) or (gc_dr_bp is not None and gc_dr_bp >= 30):
+    if (
+        dev_bp >= 20
+        or (r_dr_bp is not None and r_dr_bp >= 15)
+        or (gc_dr_bp is not None and gc_dr_bp >= 30)
+        or (ncd_dr_bp is not None and ncd_dr_bp >= 35)
+    ):
         return "warn", "边际偏紧"
     if dev_bp <= 5 and (r_dr_bp is None or r_dr_bp < 10):
         return "ok", "宽松"
@@ -274,10 +291,12 @@ def run() -> dict[str, Any]:
     try:
         df = ak.macro_china_reserve_requirement_ratio()
         if df is not None and not df.empty:
+            if "生效时间" in df.columns:
+                df = df.sort_values("生效时间", ascending=False)
             r = df.iloc[0]
             rrr_date = str(r["生效时间"])
-            rrr_large = float(r["大型金融机构-调整后"])
-            rrr_small = float(r["中小金融机构-调整后"])
+            rrr_large = safe_float(r["大型金融机构-调整后"])
+            rrr_small = safe_float(r["中小金融机构-调整后"])
         health["rrr"] = "ok" if rrr_large is not None else "empty"
     except Exception as e:
         health["rrr"] = f"err:{type(e).__name__}"
@@ -298,6 +317,8 @@ def run() -> dict[str, Any]:
         if df is None and last_err is not None:
             raise last_err
         if df is not None and not df.empty:
+            if "统计时间" in df.columns:
+                df = df.sort_values("统计时间", ascending=False)
             r0 = df.iloc[0]
             r1 = df.iloc[1] if len(df) > 1 else None
             cb_month = str(r0["统计时间"])
@@ -420,6 +441,8 @@ def run() -> dict[str, Any]:
     try:
         df = ak.macro_china_money_supply_em()
         if df is not None and not df.empty:
+            if "月份" in df.columns:
+                df = df.sort_values("月份", ascending=False)
             r = df.iloc[0]
             m1_m = str(r["月份"])
             m2_yoy = safe_float(r["货币和准货币(M2)-同比增长"])
@@ -433,6 +456,8 @@ def run() -> dict[str, Any]:
     try:
         df = ak.macro_china_new_financial_credit()
         if df is not None and not df.empty:
+            if "月份" in df.columns:
+                df = df.sort_values("月份", ascending=False)
             r = df.iloc[0]
             loan_m = str(r["月份"])
             loan_amt = safe_float(r["当月"])
@@ -539,7 +564,7 @@ def run() -> dict[str, Any]:
     st_gcdr = _status_high_bad(gc_dr_bp, 30.0, 80.0)
     st_ncd = _status_high_bad(ncd_dr_bp, 35.0, 60.0)
     st_cn_us = "ok" if (cn10y is not None and cn_us_bp is not None) else ("warn" if cn10y is not None else "na")
-    overall_status, overall_label = evaluate_cn_stance(dr_ref, anchor, r_dr_bp, gc_dr_bp)
+    overall_status, overall_label = evaluate_cn_stance(dr_ref, anchor, r_dr_bp, gc_dr_bp, ncd_dr_bp=ncd_dr_bp)
     disturbance_tags = detect_calendar_disturbance(today)
 
     # Build ~180d history aligned on repo_hist dates (with _lookup_le for yields)

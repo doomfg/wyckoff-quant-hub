@@ -572,18 +572,18 @@
     cards.push(`
       <div class="card"><div class="card-head"><h2>① 信贷（定方向，${dims['信贷']?.score}/${dims['信贷']?.max}）</h2><span class="badge ${lightMeta(bm.lights?.['信贷']).badge}">${bm.lights?.['信贷']}</span></div>
       <ul class="detail-list">
-        <li>M1同比 <strong>${fmtPct(d1.m1_yoy)}</strong>，连续回升 ${d1.m1_up_months ?? '-'} 个月（连升 ${d1.score_m1_up}/10，水平 ${d1.score_m1_level}/4）</li>
-        <li>新增人民币贷款累计同比 <strong>${fmtPct(d1.loan_yoy)}</strong>（${d1.score_loan}/6）</li>
-        <li>居民中长期贷款增量：<strong>${(d1.hh_increments || []).join(' / ') || '无'}</strong> 亿元 · ${esc(d1.hh_note)}（${d1.score_hh}/5）</li>
+        <li>M1同比 <strong>${fmtPct(d1.m1_yoy)}</strong>，连续回升 ${esc(d1.m1_up_months ?? '-')} 个月（连升 ${esc(d1.score_m1_up)}/10，水平 ${esc(d1.score_m1_level)}/4）</li>
+        <li>新增人民币贷款累计同比 <strong>${fmtPct(d1.loan_yoy)}</strong>（${esc(d1.score_loan)}/6）</li>
+        <li>居民中长期贷款增量：<strong>${esc((d1.hh_increments || []).join(' / ') || '无')}</strong> 亿元 · ${esc(d1.hh_note)}（${esc(d1.score_hh)}/5）</li>
       </ul></div>`);
 
     const d2 = dims['周期']?.detail || {};
     cards.push(`
-      <div class="card"><div class="card-head"><h2>② 周期（定时序，${dims['周期']?.score}/${dims['周期']?.max}）</h2><span class="badge ${lightMeta(bm.lights?.['周期']).badge}">${bm.lights?.['周期']}</span></div>
+      <div class="card"><div class="card-head"><h2>② 周期（定时序，${esc(dims['周期']?.score)}/${esc(dims['周期']?.max)}）</h2><span class="badge ${lightMeta(bm.lights?.['周期']).badge}">${esc(bm.lights?.['周期'])}</span></div>
       <ul class="detail-list">
-        <li>PPI同比 <strong>${fmtPct(d2.ppi_yoy)}</strong>，连续改善 ${d2.ppi_up_months ?? '-'} 个月（${d2.score_ppi_up}/6 + ${d2.score_ppi_level}/3）</li>
-        <li>制造业PMI <strong>${fmt(d2.pmi, 1)}</strong>，连升 ${d2.pmi_up_months ?? '-'} 个月（${(d2.score_pmi_level || 0) + (d2.score_pmi_up || 0)}/3）</li>
-        <li>规上工业营收累计同比 <strong>${fmtPct(d2.revenue_yoy)}</strong>（${d2.score_revenue}/4）｜产成品存货 <strong>${fmtPct(d2.inventory_yoy)}</strong>（${d2.score_inventory}/4）${d2.industry_month ? `[${d2.industry_month}]` : ''}</li>
+        <li>PPI同比 <strong>${fmtPct(d2.ppi_yoy)}</strong>，连续改善 ${esc(d2.ppi_up_months ?? '-')} 个月（${esc(d2.score_ppi_up)}/6 + ${esc(d2.score_ppi_level)}/3）</li>
+        <li>制造业PMI <strong>${fmt(d2.pmi, 1)}</strong>，连升 ${esc(d2.pmi_up_months ?? '-')} 个月（${(d2.score_pmi_level || 0) + (d2.score_pmi_up || 0)}/3）</li>
+        <li>规上工业营收累计同比 <strong>${fmtPct(d2.revenue_yoy)}</strong>（${esc(d2.score_revenue)}/4）｜产成品存货 <strong>${fmtPct(d2.inventory_yoy)}</strong>（${esc(d2.score_inventory)}/4）${d2.industry_month ? `[${esc(d2.industry_month)}]` : ''}</li>
       </ul></div>`);
 
     const d3 = dims['政策方向']?.detail || {};
@@ -1026,7 +1026,7 @@
       state.selectedDate = (state.manifest.dates?.all || [])[0] || null;
 
       const sel = $('dateSelect');
-      sel.innerHTML = (state.manifest.dates.all || []).map((dt) => `<option value="${dt}">${dt}</option>`).join('');
+      sel.innerHTML = (state.manifest.dates.all || []).map((dt) => `<option value="${esc(dt)}">${esc(dt)}</option>`).join('');
       sel.addEventListener('change', () => loadDate(sel.value));
       renderAll();
     } catch (e) {

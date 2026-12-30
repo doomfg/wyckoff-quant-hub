@@ -163,6 +163,79 @@ def test_paper_trade_breakeven_1r_and_fees() -> None:
     assert paper_trade.MAX_POSITIONS == 5
     assert paper_trade.BREAKEVEN_BUF == 1.004
 
+    # Exercise paper_trade.run() end-to-end: buy -> rally >= 1R arms breakeven -> pullback triggers 1R stop
+    import tempfile
+    from datetime import date, timedelta
+    from unittest import mock
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        sim = root / "paper"
+        plans = sim / "plans"
+        snaps = sim / "snapshots"
+        scans = root / "scans"
+        ckpts = sim / "checkpoints"
+        plans.mkdir(parents=True)
+        snaps.mkdir(parents=True)
+        scans.mkdir(parents=True)
+        ckpts.mkdir(parents=True)
+
+        dates: list[str] = []
+        d = date(2026, 1, 5)
+        while len(dates) < 28:
+            if d.weekday() < 5:
+                dates.append(d.isoformat())
+            d += timedelta(days=1)
+
+        bench_rows = [{"date": dt, "o": 4000.0, "c": 4000.0, "h": 4010.0, "l": 3990.0, "v": 1e8} for dt in dates]
+        stk_rows = [{"date": dt, "o": 10.0, "c": 10.0, "h": 10.1, "l": 9.9, "v": 1e7} for dt in dates]
+        d_plan, d_buy, d_rally, d_stop = dates[-4], dates[-3], dates[-2], dates[-1]
+        # d_buy: fill at open 10.00 (limit 10.05, stop 9.50 -> R = 0.50)
+        stk_rows[-3] = {"date": d_buy, "o": 10.0, "c": 10.05, "h": 10.1, "l": 9.95, "v": 1e7}
+        # d_rally: high 10.60 >= 10.00 + 0.50 -> arms 1R breakeven at ~10.04
+        stk_rows[-2] = {"date": d_rally, "o": 10.1, "c": 10.45, "h": 10.6, "l": 10.05, "v": 1e7}
+        # d_stop: pulls back below breakeven stop -> exits with 1R protection label
+        stk_rows[-1] = {"date": d_stop, "o": 10.3, "c": 9.95, "h": 10.35, "l": 9.90, "v": 1e7}
+
+        (plans / f"{d_plan}.json").write_text(json.dumps({
+            "version": "v6", "plan_id": f"plan-{d_plan}", "date": d_plan, "for_date": d_buy,
+            "orders": [{"code": "sh600000", "name": "浦发银行", "type": "limit_buy", "price": 10.05,
+                        "amount": 100_000.0, "stop": 9.50, "hold_days": 12}],
+        }), encoding="utf-8")
+        (sim / "account.json").write_text(json.dumps({
+            "cash": 1_000_000.0, "positions": {}, "init_date": d_plan, "last_date": d_plan, "nav": 1_000_000.0,
+        }), encoding="utf-8")
+
+        uni = {"sh600000": {"code": "sh600000", "name": "浦发银行", "limit_pct": 10, "min_lot": 100, "pool_tag": "HS300"}}
+        with (
+            mock.patch.object(paper_trade, "SIM_DIR", sim),
+            mock.patch.object(paper_trade, "ACC_PATH", sim / "account.json"),
+            mock.patch.object(paper_trade, "NAV_PATH", sim / "nav.csv"),
+            mock.patch.object(paper_trade, "TRADES_PATH", sim / "trades.jsonl"),
+            mock.patch.object(paper_trade, "PLANS_DIR", plans),
+            mock.patch.object(paper_trade, "SNAP_DIR", snaps),
+            mock.patch.object(paper_trade, "SHADOWS_PATH", sim / "shadows.jsonl"),
+            mock.patch.object(paper_trade, "STATE_PATH", sim / "latest_state.json"),
+            mock.patch.object(paper_trade, "SCANS_DIR", scans),
+            mock.patch.object(paper_trade, "CHECKPOINTS_DIR", ckpts),
+            mock.patch.object(paper_trade, "SLIPPAGE_BPS", 0.0),
+            mock.patch.object(paper_trade, "STOP_SLIPPAGE_BPS", 0.0),
+            mock.patch.object(paper_trade, "universe_map", return_value=uni),
+            mock.patch.object(paper_trade, "benchmark_code", return_value="sh000300"),
+            mock.patch.object(paper_trade, "load_status", return_value={}),
+            mock.patch.object(paper_trade, "load_qfq_adjustments", return_value={}),
+            mock.patch.object(paper_trade, "read_csv_bars", side_effect=lambda c, drop_intraday=True: [dict(r) for r in (bench_rows if c == "sh000300" else stk_rows)]),
+        ):
+            st_buy = paper_trade.run(target_date=d_buy)
+            assert st_buy["position_count"] == 1
+            assert st_buy["executed_today"][0]["fee"] > 0
+            st_rally = paper_trade.run(target_date=d_rally)
+            assert st_rally["positions"][0]["protected_1r"] is True
+            st_stop = paper_trade.run(target_date=d_stop)
+            assert st_stop["position_count"] == 0
+            assert "1R保本" in st_stop["executed_today"][0]["note"]
+            assert st_stop["executed_today"][0]["pnl"] >= 0.0
+
 
 def main() -> int:
     tests = [

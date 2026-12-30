@@ -48,16 +48,26 @@ def fmt_sig_cell(s: dict[str, Any]) -> str:
 
 
 def compute_benchmark_period(panel, col_mask, start_date: str, end_date: str) -> dict[str, Any]:
+    from datetime import date as _date
+    from research.wyckoff_v6.data_loader import compute_ew_ret
+
     si = int(np.searchsorted(panel.dates, start_date))
     ei = int(np.searchsorted(panel.dates, end_date, side="right") - 1)
-    n_years = max((ei - si + 1) / 252.0, 1e-6)
+    dt_slice = panel.dates[si : ei + 1]
+    cal_days = (_date.fromisoformat(str(dt_slice[-1])) - _date.fromisoformat(str(dt_slice[0]))).days if len(dt_slice) >= 2 else 0
+    n_years = max(cal_days / 365.25, 1e-6) if cal_days > 0 else max((ei - si + 1) / 243.0, 1e-6)
     bc = panel.b_close[si : ei + 1]
     b_cagr = float((bc[-1] / bc[0]) ** (1.0 / n_years) - 1.0)
     b_tot = float(bc[-1] / bc[0] - 1.0)
     b_dd = float((bc / np.maximum.accumulate(bc) - 1.0).min())
-    ew = panel.ew_excl45_ret[si : ei + 1] if (col_mask is panel.mask_hs300_excl45) else (
-        panel.ew_pool45_ret[si : ei + 1] if (col_mask is panel.mask_pool45) else panel.ew_hs300_ret[si : ei + 1]
-    )
+    if np.array_equal(col_mask, panel.mask_hs300_excl45):
+        ew = panel.ew_excl45_ret[si : ei + 1]
+    elif np.array_equal(col_mask, panel.mask_pool45):
+        ew = panel.ew_pool45_ret[si : ei + 1]
+    elif np.array_equal(col_mask, panel.mask_hs300):
+        ew = panel.ew_hs300_ret[si : ei + 1]
+    else:
+        ew = compute_ew_ret(panel.close, panel.valid, col_mask)[si : ei + 1]
     ew_nav = np.cumprod(1.0 + np.where(np.arange(len(ew)) == 0, 0.0, ew))
     ew_cagr = float(ew_nav[-1] ** (1.0 / n_years) - 1.0)
     ew_tot = float(ew_nav[-1] - 1.0)

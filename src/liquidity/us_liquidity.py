@@ -37,8 +37,8 @@ MIN_HISTORY_ROWS = 30
 
 FRED_SERIES = [
     "WALCL", "WTREGEN", "WRESBAL", "RRPONTSYD", "RPONTSYD",
-    "DFEDTARU", "DFEDTARL", "IORB", "SOFR", "EFFR", "TGCRRATE",
-    "RIFSPPNA2P2D30NB", "RIFSPPNAAD30NB", "RIFSPPAAAD30NB", "DGS1MO", "DGS3MO",
+    "DFEDTARU", "DFEDTARL", "IORB", "SOFR", "EFFR",
+    "RIFSPPNA2P2D30NB", "RIFSPPNAAD30NB", "RIFSPPAAAD30NB",
     "BAMLC0A0CM", "BAMLC0A4CBBB", "BAA10Y", "BAMLH0A0HYM2", "BAMLH0A3HYC",
     "DGS10", "DGS2", "T10Y2Y", "STLFSI4", "NFCI", "VIXCLS",
 ]
@@ -424,7 +424,7 @@ def run() -> dict[str, Any]:
     )
     st_res = _status_low_bad(res_t, 2.8, 2.5)
     st_rrp = _status_high_bad(rrp_t, 0.5, 1.0)
-    st_srf_bal = "alert" if (srf_bal_b is not None and srf_bal_b > 50) else (
+    st_srf_bal = "alert" if (srf_bal_b is not None and srf_bal_b >= 50) else (
         "warn" if (srf_bal_b is not None and srf_bal_b > 0) else ("ok" if srf_bal_b is not None else "na")
     )
     st_sofr = classify_corridor(sofr, iorb, srf_rate, srf_bal_b)
@@ -444,12 +444,13 @@ def run() -> dict[str, Any]:
     else:
         st_bank = "na"
 
+    st_vix = _status_high_bad(vix, 25.0, 35.0)
     stages = [
         {"id": 1, "name": "底层资金池", "status": _worst([st_tga, st_res, st_rrp])},
         {"id": 2, "name": "隔夜走廊", "status": _worst([st_sofr, st_srf_bal])},
         {"id": 3, "name": "商票短端", "status": _worst([st_a2p2, st_abcp])},
         {"id": 4, "name": "信用定价", "status": _worst([st_ig, st_bbb, st_baa, st_hy, st_ccc])},
-        {"id": 5, "name": "银行间压力", "status": st_bank},
+        {"id": 5, "name": "银行间压力", "status": _worst([st_bank, st_vix])},
     ]
     overall = _worst([s["status"] for s in stages])
     overall_map = {"ok": "常态宽松/安全", "warn": "边际偏紧/潜伏预警", "alert": "危机级警报", "na": "数据不足"}

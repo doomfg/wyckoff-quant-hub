@@ -18,7 +18,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-from src.common.json_utils import dump_json
+from src.common.json_utils import atomic_write_json, dump_json
 from src.common.market_data import universe_map
 from src.common.tz import sh_timestamp
 from src.wyckoff.paper_trade import MAX_PER_SECTOR, compute_risk_scale
@@ -78,7 +78,7 @@ def run(target_date: str | None = None) -> dict[str, Any]:
             stop = round(max(price * 0.90, min(struct_stop, price * 0.99)), 2)
             if stop >= price:
                 stop = round(price * 0.94, 2)
-            min_lot = 200 if code.startswith("sh688") else 100
+            min_lot = int(uni.get(code, {}).get("min_lot", 200 if code.startswith("sh688") else 100))
             amt = min(base_slot, avail_cash)
             if amt < price * min_lot:
                 continue
@@ -139,8 +139,7 @@ def run(target_date: str | None = None) -> dict[str, Any]:
         "text": text,
     }
     out_path = PLANS_DIR / f"{dt}.json"
-    with open(out_path, "w", encoding="utf-8") as fp:
-        dump_json(plan, fp, ensure_ascii=False, indent=2)
+    atomic_write_json(out_path, plan, ensure_ascii=False, indent=2)
     print(f"[plan_gen] {dt} | orders={len(orders)} | {gate}")
     return plan
 

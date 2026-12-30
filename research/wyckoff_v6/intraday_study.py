@@ -374,6 +374,7 @@ def run_portfolio_ablation(
             p["days"] += 1
             lim = 30.0 if code.startswith("bj") else (20.0 if code.startswith(("sh688", "sz300", "sz301", "sz302")) else 10.0)
             if p["entry_date"] == dt:
+                p["highest"] = max(p["highest"], r["c"])
                 continue
             if is_locked_limit(r, lim, "sell"):
                 continue
@@ -389,8 +390,8 @@ def run_portfolio_ablation(
                 # Zero-lookahead 1R update for NEXT trading day
                 if r["h"] > p["highest"]:
                     p["highest"] = r["h"]
-                r_unit = p["cost"] - p["init_stop"]
-                if not p["protected_1r"] and r_unit > 0 and p["highest"] >= p["cost"] + r_unit:
+                r_unit = max(p["cost"] - p["init_stop"], p["cost"] * 0.015)
+                if not p["protected_1r"] and p["highest"] >= p["cost"] + r_unit:
                     p["stop"] = max(p["stop"], p["cost"] * BREAKEVEN_BUF)
                     p["protected_1r"] = True
             if exit_px is not None:
@@ -450,7 +451,12 @@ def run_portfolio_ablation(
     if not nav_hist:
         return {}
     total_ret = (nav_hist[-1] / 1_000_000.0 - 1.0) * 100.0
-    years = max(len(nav_hist) / 252.0, 0.2)
+    from datetime import date as _date
+    if len(dates) >= 2:
+        cal_days = (_date.fromisoformat(dates[-1]) - _date.fromisoformat(dates[0])).days
+        years = max(cal_days / 365.25, 0.2) if cal_days > 0 else max(len(nav_hist) / 243.0, 0.2)
+    else:
+        years = max(len(nav_hist) / 243.0, 0.2)
     cagr = ((nav_hist[-1] / 1_000_000.0) ** (1.0 / years) - 1.0) * 100.0
     peak = 1_000_000.0
     max_dd = 0.0
@@ -463,8 +469,9 @@ def run_portfolio_ablation(
     daily_rets = [(nav_hist[i] / nav_hist[i - 1] - 1.0) for i in range(1, len(nav_hist)) if nav_hist[i - 1] > 0]
     if len(daily_rets) > 10:
         mu = sum(daily_rets) / len(daily_rets)
-        sd = math.sqrt(sum((x - mu) ** 2 for x in daily_rets) / len(daily_rets))
-        sharpe = (mu / sd) * math.sqrt(252.0) if sd > 1e-9 else 0.0
+        sd = math.sqrt(sum((x - mu) ** 2 for x in daily_rets) / (len(daily_rets) - 1))
+        td_per_year = max(200.0, min(260.0, len(daily_rets) / years))
+        sharpe = (mu / sd) * math.sqrt(td_per_year) if sd > 1e-9 else 0.0
     else:
         sharpe = 0.0
     wins = [x for x in trade_pnls if x > 0]
