@@ -156,11 +156,12 @@ def test_plan_gen_soft_scaling_and_adaptive_hold() -> None:
 
 
 def test_paper_trade_breakeven_1r_and_fees() -> None:
-    assert abs(paper_trade.calc_buy_fee(100_000) - 30.0) < 1e-6
-    assert abs(paper_trade.calc_sell_fee(100_000) - 80.0) < 1e-6
-    assert paper_trade.calc_buy_fee(1_000) == 5.0
+    assert abs(paper_trade.calc_buy_fee(100_000, "2026-12-29") - 31.0) < 1e-6
+    assert abs(paper_trade.calc_sell_fee(100_000, "2023-08-25") - 131.0) < 1e-6
+    assert abs(paper_trade.calc_sell_fee(100_000, "2023-08-28") - 81.0) < 1e-6
+    assert abs(paper_trade.calc_buy_fee(1_000, "2026-12-29") - 5.01) < 1e-6
     assert paper_trade.MAX_POSITIONS == 5
-    assert paper_trade.BREAKEVEN_BUF == 1.003
+    assert paper_trade.BREAKEVEN_BUF == 1.004
 
 
 def main() -> int:

@@ -16,23 +16,33 @@ MIN_COMM = 5.0
 STAMP_DUTY = 0.0005  # sell side only
 
 
-def calc_buy_fee(gross: float) -> float:
-    return max(MIN_COMM, gross * COMM_RATE)
+def _transfer_rate(trade_date: str | None) -> float:
+    return 0.00002 if (trade_date and trade_date < "2022-04-29") else 0.00001
 
 
-def calc_sell_fee(gross: float) -> float:
-    return max(MIN_COMM, gross * COMM_RATE) + gross * STAMP_DUTY
+def _stamp_rate(trade_date: str | None) -> float:
+    return 0.001 if (trade_date and trade_date < "2023-08-28") else STAMP_DUTY
+
+
+def calc_buy_fee(gross: float, trade_date: str | None = None) -> float:
+    return max(MIN_COMM, gross * COMM_RATE) + gross * _transfer_rate(trade_date)
+
+
+def calc_sell_fee(gross: float, trade_date: str | None = None) -> float:
+    return max(MIN_COMM, gross * COMM_RATE) + gross * _stamp_rate(trade_date) + gross * _transfer_rate(trade_date)
 
 
 def summarize_trades(rets: np.ndarray) -> dict[str, Any]:
     if len(rets) == 0:
-        return {"n": 0, "wr": 0.0, "mean": 0.0, "median": 0.0, "pf": 0.0}
+        return {"n": 0, "wr": 0.0, "flat_n": 0, "mean": 0.0, "median": 0.0, "pf": 0.0}
     wins = rets[rets > 0]
     losses = rets[rets <= 0]
+    flat_n = int((np.abs(rets) < 0.0025).sum())
     pf = float(wins.sum() / abs(losses.sum())) if losses.size > 0 and abs(losses.sum()) > 1e-12 else (99.0 if wins.size > 0 else 0.0)
     return {
         "n": int(len(rets)),
         "wr": round(float((rets > 0).mean() * 100.0), 1),
+        "flat_n": flat_n,
         "mean": round(float(rets.mean() * 100.0), 2),
         "median": round(float(np.median(rets) * 100.0), 2),
         "pf": round(pf, 2),
@@ -64,8 +74,9 @@ def eval_signal_returns(
 
     keep = ts + 1 < T
     ts, js = ts[keep], js[keep]
-    # Filter tradable entry at t+1
-    ent_ok = valid[ts + 1, js] & (~lock_up[ts + 1, js]) & (O[ts + 1, js] > 0)
+    # Filter tradable entry at t+1 using causal opening limit check (FIX-11)
+    open_lock_up = ind.get("is_open_limit_up", lock_up)
+    ent_ok = valid[ts + 1, js] & (~open_lock_up[ts + 1, js]) & (O[ts + 1, js] > 0)
     ts, js = ts[ent_ok], js[ent_ok]
     if len(ts) == 0:
         return {f"r{h}": {"ALL": summarize_trades(np.array([])), "15_22": summarize_trades(np.array([])), "23_26": summarize_trades(np.array([]))} for h in horizons}
@@ -153,6 +164,7 @@ class Position:
     pending_half: bool = False
     realized_pnl_part: float = 0.0
     fee_part: float = 0.0
+    last_valid_hfq: float = 0.0
 
 
 def _compute_metrics(
@@ -251,7 +263,7 @@ def simulate_portfolio(
     dual_sleeve: bool = False,
     sleeve_short_mask: np.ndarray | None = None,
     regime_scale_below_ma60: float = 1.0,
-    breakeven_buf: float = 1.002,
+    breakeven_buf: float = 1.004,
     fixed_1r_half2r: bool = False,
     hold_days_int: int | None = None,
     adaptive_base: float | None = None,
@@ -266,9 +278,13 @@ def simulate_portfolio(
 
     O, H, L, C = panel.open, panel.high, panel.low, panel.close
     raw_px = panel.raw_price
+    open_raw = getattr(panel, "open_raw", raw_px)
     valid = panel.valid
     lock_up = ind["is_one_word_up"]
     lock_dn = ind["is_one_word_down"]
+    open_lock_up = ind.get("is_open_limit_up", lock_up)
+    open_lock_dn = ind.get("is_open_limit_down", lock_dn)
+    close_lock_dn = ind.get("is_close_limit_down", lock_dn)
     atr20 = ind["atr20"]
     atr20_prev = ind["atr20_prev"]
     prev3_low = ind["prev3_low"]
@@ -314,7 +330,7 @@ def simulate_portfolio(
         nonlocal cash, total_fees, consec_losses, pause_until
         ratio = exit_hfq / pos.entry_hfq
         gross = pos.shares * pos.entry_raw * ratio
-        fee = calc_sell_fee(gross)
+        fee = calc_sell_fee(gross, str(dates[t]))
         cash += gross - fee
         total_fees += fee
         pnl = (gross - fee) - pos.cost_cash + pos.realized_pnl_part
@@ -337,11 +353,11 @@ def simulate_portfolio(
 
     for t in range(start_idx, end_idx + 1):
         # ------------------------------------------------------------
-        # Step 1: Execute pending exits at day t OPEN (if T+1 ok & not locked limit-down)
+        # Step 1: Execute pending exits at day t OPEN (causal open check, FIX-11)
         # ------------------------------------------------------------
         for j in list(positions.keys()):
             pos = positions[j]
-            if not valid[t, j] or lock_dn[t, j] or (t - pos.entry_t < 1):
+            if not valid[t, j] or open_lock_dn[t, j] or (t - pos.entry_t < 1):
                 continue
             if pos.pending_exit is not None:
                 exit_hfq = O[t, j] * (1.0 - slip)
@@ -354,7 +370,7 @@ def simulate_portfolio(
                     exit_hfq = O[t, j] * (1.0 - slip)
                     ratio = exit_hfq / pos.entry_hfq
                     gross = sell_sh * pos.entry_raw * ratio
-                    fee = calc_sell_fee(gross)
+                    fee = calc_sell_fee(gross, str(dates[t]))
                     frac = sell_sh / pos.shares
                     cost_part = pos.cost_cash * frac
                     cash += gross - fee
@@ -371,7 +387,7 @@ def simulate_portfolio(
                 pos.pending_half = False
 
         # ------------------------------------------------------------
-        # Step 2: Execute queued entries at day t OPEN
+        # Step 2: Execute queued entries at day t OPEN (causal open_raw & open_lock_up, FIX-11)
         # ------------------------------------------------------------
         if queued_entries and len(positions) < max_pos and t >= pause_until:
             queued_entries.sort(key=lambda x: x[2], reverse=True)
@@ -386,7 +402,7 @@ def simulate_portfolio(
                 risk_mult *= regime_scale_below_ma60
 
             cur_eq = cash + sum(
-                p.shares * p.entry_raw * (O[t, p.j] / p.entry_hfq) if valid[t, p.j] else p.cost_cash
+                p.shares * p.entry_raw * ((O[t, p.j] if valid[t, p.j] else (p.last_valid_hfq or p.entry_hfq)) / p.entry_hfq)
                 for p in positions.values()
             )
             slot_budget = min((cur_eq / max_pos) * risk_mult, cash)
@@ -395,9 +411,9 @@ def simulate_portfolio(
                     break
                 if j in positions:
                     continue
-                if not valid[t, j] or lock_up[t, j]:
+                if not valid[t, j] or open_lock_up[t, j]:
                     continue
-                if not np.isfinite(O[t, j]) or O[t, j] <= 0 or not np.isfinite(raw_px[t, j]) or raw_px[t, j] <= 0:
+                if not np.isfinite(O[t, j]) or O[t, j] <= 0 or not np.isfinite(open_raw[t, j]) or open_raw[t, j] <= 0:
                     continue
                 # Ensure stop is strictly below actual fill open
                 entry_hfq = O[t, j] * (1.0 + slip)
@@ -405,7 +421,7 @@ def simulate_portfolio(
                     stop_hfq = entry_hfq * 0.94
                 # Cap max initial stop width at 10% for extreme volatility safety
                 stop_hfq = max(stop_hfq, entry_hfq * 0.90)
-                entry_raw = raw_px[t, j] * (1.0 + slip)
+                entry_raw = open_raw[t, j] * (1.0 + slip)
                 lot = int(panel.min_lot[j])
                 budget = min(slot_budget, cash * 0.995)
                 if budget < entry_raw * lot + MIN_COMM:
@@ -413,14 +429,14 @@ def simulate_portfolio(
                 shares = int(budget // (entry_raw * lot)) * lot
                 while shares >= lot:
                     gross = shares * entry_raw
-                    fee = calc_buy_fee(gross)
+                    fee = calc_buy_fee(gross, str(dates[t]))
                     if gross + fee <= cash:
                         break
                     shares -= lot
                 if shares < lot:
                     continue
                 gross = shares * entry_raw
-                fee = calc_buy_fee(gross)
+                fee = calc_buy_fee(gross, str(dates[t]))
                 cash -= gross + fee
                 total_fees += fee
                 risk_1r = max(entry_hfq - stop_hfq, entry_hfq * 0.015)
@@ -440,6 +456,7 @@ def simulate_portfolio(
                     entry_b_close=float(b_close[t - 1]),
                     highest_hfq=entry_hfq,
                     is_breakout=is_bo,
+                    last_valid_hfq=entry_hfq,
                 )
         queued_entries = []
 
@@ -451,6 +468,7 @@ def simulate_portfolio(
             pos = positions[j]
             if not valid[t, j]:
                 continue
+            pos.last_valid_hfq = float(C[t, j])
             days_held = t - pos.entry_t
             if days_held < 1:
                 # T+1: cannot sell on entry day; only record highest for tomorrow's 1R check
@@ -461,11 +479,15 @@ def simulate_portfolio(
 
             # 3a. FIRST check yesterday's armed stop
             if not use_close_stop:
-                if L[t, j] <= pos.stop_hfq and not lock_dn[t, j]:
-                    fill_hfq = min(O[t, j], pos.stop_hfq) * (1.0 - slip)
-                    _close_pos(pos, t, fill_hfq, "STOP_INTRADAY")
-                    del positions[j]
-                    continue
+                if L[t, j] <= pos.stop_hfq:
+                    if open_lock_dn[t, j] and close_lock_dn[t, j]:
+                        pos.pending_exit = "STOP_LOCKED"
+                        continue
+                    if not lock_dn[t, j]:
+                        fill_hfq = min(O[t, j], pos.stop_hfq) * (1.0 - slip)
+                        _close_pos(pos, t, fill_hfq, "STOP_INTRADAY")
+                        del positions[j]
+                        continue
             else:
                 if C[t, j] <= pos.stop_hfq:
                     pos.pending_exit = "STOP_CLOSE_CONFIRMED"
@@ -528,10 +550,8 @@ def simulate_portfolio(
         # ------------------------------------------------------------
         pos_val = 0.0
         for p in positions.values():
-            if valid[t, p.j]:
-                pos_val += p.shares * p.entry_raw * (C[t, p.j] / p.entry_hfq)
-            else:
-                pos_val += p.cost_cash
+            mtm_hfq = C[t, p.j] if valid[t, p.j] else (p.last_valid_hfq or p.entry_hfq)
+            pos_val += p.shares * p.entry_raw * (mtm_hfq / p.entry_hfq)
         nav[t] = cash + pos_val
         exposures[t] = pos_val / nav[t] if nav[t] > 0 else 0.0
 

@@ -324,7 +324,7 @@ def run_portfolio_ablation(
             r = bars_by_code.get(code, {}).get(dt)
             if not r:
                 continue
-            lim = 20.0 if code.startswith(("sh688", "sz300", "sz301", "sz302")) else 10.0
+            lim = 30.0 if code.startswith("bj") else (20.0 if code.startswith(("sh688", "sz300", "sz301", "sz302")) else 10.0)
             if is_locked_limit(r, lim, "buy"):
                 continue
             buy_px = r["o"] * (1.0 + slip)
@@ -333,28 +333,29 @@ def run_portfolio_ablation(
             budget = min(o["amount"], cash * 0.995)
             min_lot = 200 if code.startswith("sh688") else 100
             raw_px = (r["amount"] / r["v"]) if (r.get("amount", 0) > 0 and r["v"] > 0) else buy_px
-            lot_mult = buy_px / raw_px if raw_px > 0 else 1.0
             raw_shares = int(budget / (raw_px * min_lot)) * min_lot if raw_px > 0 else 0
-            shares = raw_shares
-            gross = shares * buy_px / lot_mult if lot_mult > 0 else shares * buy_px
-            # Use simple hfq share units with exact raw-lot feasibility check
-            if budget < raw_px * min_lot:
+            while raw_shares >= min_lot:
+                gross = raw_shares * raw_px
+                fee = calc_buy_fee(gross)
+                if gross + fee <= cash:
+                    break
+                raw_shares -= min_lot
+            if raw_shares < min_lot:
                 continue
-            fee = calc_buy_fee(budget)
-            # Allocate exact dollar amount converted to hfq units
-            spend = budget - fee
-            if spend <= 0:
-                continue
-            qty_hfq = spend / buy_px
-            cash -= budget
+            gross = raw_shares * raw_px
+            fee = calc_buy_fee(gross)
+            spend = gross + fee
+            qty_hfq = gross / buy_px
+            cash -= spend
             init_stop = float(o["stop"])
             if init_stop >= buy_px:
                 init_stop = buy_px * 0.94
             pos[code] = {
                 "entry_date": dt,
                 "cost": buy_px,
-                "spend": budget,
+                "spend": spend,
                 "qty": qty_hfq,
+                "shares": raw_shares,
                 "stop": init_stop,
                 "init_stop": init_stop,
                 "highest": buy_px,
@@ -371,7 +372,7 @@ def run_portfolio_ablation(
             if not r:
                 continue
             p["days"] += 1
-            lim = 20.0 if code.startswith(("sh688", "sz300", "sz301", "sz302")) else 10.0
+            lim = 30.0 if code.startswith("bj") else (20.0 if code.startswith(("sh688", "sz300", "sz301", "sz302")) else 10.0)
             if p["entry_date"] == dt:
                 continue
             if is_locked_limit(r, lim, "sell"):
@@ -513,7 +514,7 @@ def main() -> int:
         prep_indicators(rows)
         dv = compute_dist_veto_series(rows)
         fired = False
-        lim_pct = 20.0 if code.startswith(("sh688", "sz300", "sz301", "sz302")) else 10.0
+        lim_pct = 30.0 if code.startswith("bj") else (20.0 if code.startswith(("sh688", "sz300", "sz301", "sz302")) else 10.0)
 
         for i, r in enumerate(rows):
             dt = r["date"]

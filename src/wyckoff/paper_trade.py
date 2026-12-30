@@ -45,31 +45,108 @@ CHECKPOINTS_DIR = SIM_DIR / "checkpoints"
 INIT_CASH = 1_000_000.0
 MAX_POSITIONS = 5
 MAX_SLOT_FRAC = 0.20
-BREAKEVEN_BUF = 1.003
+BREAKEVEN_BUF = 1.004
+SLIPPAGE_BPS = 10.0
+STOP_SLIPPAGE_BPS = 15.0
+MAX_VOL_PARTICIPATION = 0.05
+DD_HALF_THRESH = -12.0
+DD_PAUSE_THRESH = -18.0
+MAX_PER_SECTOR = 2
 
 
-def calc_buy_fee(gross: float) -> float:
-    return max(5.0, gross * 0.0003)
+def _transfer_rate(trade_date: str | None) -> float:
+    return 0.00002 if (trade_date and trade_date < "2022-04-29") else 0.00001
 
 
-def calc_sell_fee(gross: float) -> float:
-    return max(5.0, gross * 0.0003) + gross * 0.0005
+def _stamp_rate(trade_date: str | None) -> float:
+    return 0.001 if (trade_date and trade_date < "2023-08-28") else 0.0005
+
+
+def calc_buy_fee(gross: float, trade_date: str | None = None) -> float:
+    return max(5.0, gross * 0.0003) + gross * _transfer_rate(trade_date)
+
+
+def calc_sell_fee(gross: float, trade_date: str | None = None) -> float:
+    return max(5.0, gross * 0.0003) + gross * _stamp_rate(trade_date) + gross * _transfer_rate(trade_date)
+
+
+def is_bar_tradable(r: dict[str, Any]) -> bool:
+    """Validate OHLCV sanity and non-zero trading volume (FIX-12)."""
+    try:
+        o = float(r.get("o", 0))
+        c = float(r.get("c", 0))
+        h = float(r.get("h", 0))
+        l = float(r.get("l", 0))
+        v = float(r.get("v", 0))
+    except (TypeError, ValueError):
+        return False
+    return o > 0 and c > 0 and l > 0 and h >= max(o, c) and l <= min(o, c) and v > 0
+
+
+def is_limit_blocked(
+    r: dict[str, Any],
+    limit_pct: float,
+    side: str,
+    timing: str = "any",
+    prev_close: float | None = None,
+) -> bool:
+    """Timing-aware limit-up/down lock check covering ST ±5%, T-bars, and closing locks (FIX-12)."""
+    if not is_bar_tradable(r):
+        return True
+    c = float(r["c"])
+    o = float(r["o"])
+    h = float(r["h"])
+    l = float(r["l"])
+    pc = float(prev_close) if (prev_close is not None and prev_close > 0) else 0.0
+    if pc <= 0 and r.get("chg") is not None:
+        denom = 1.0 + float(r["chg"]) / 100.0
+        if denom > 0:
+            pc = c / denom
+
+    one_price = (abs(h - l) / c <= 1e-4) and (abs(o - c) / c <= 1e-4)
+    if one_price:
+        chg_pct = ((c / pc - 1.0) * 100.0) if pc > 0 else float(r.get("chg", 0.0))
+        thresh = limit_pct * 0.90
+        if side == "buy" and chg_pct >= thresh:
+            return True
+        if side == "sell" and chg_pct <= -thresh:
+            return True
+
+    if pc <= 0:
+        return False
+    lim_frac = (limit_pct / 100.0) * 0.98
+    open_ret = o / pc - 1.0
+    close_ret = c / pc - 1.0
+    if timing == "open":
+        if side == "buy" and open_ret >= lim_frac:
+            return True
+        if side == "sell" and open_ret <= -lim_frac:
+            return True
+    elif timing == "close":
+        if side == "sell" and close_ret <= -lim_frac:
+            return True
+    elif timing == "intraday" and side == "sell":
+        if open_ret <= -lim_frac and close_ret <= -lim_frac:
+            return True
+    return False
 
 
 def is_locked_limit(r: dict[str, Any], limit_pct: float, side: str) -> bool:
-    """Detect one-price limit-up (cannot buy) or limit-down (cannot sell)."""
-    c = r["c"]
-    if c <= 0:
-        return False
-    one_price = (abs(r["h"] - r["l"]) / c <= 1e-4) and (abs(r["o"] - c) / c <= 1e-4)
-    if not one_price:
-        return False
-    thresh = limit_pct * 0.90
-    if side == "buy" and r["chg"] >= thresh:
-        return True
-    if side == "sell" and r["chg"] <= -thresh:
-        return True
-    return False
+    """Backward-compatible wrapper for one-price limit lock check."""
+    return is_limit_blocked(r, limit_pct, side, timing="any")
+
+
+def compute_risk_scale(a: dict[str, Any], regime_slot_scale: float) -> float:
+    """Compute effective position scale applying HS300 regime + drawdown circuit breaker (FIX-14)."""
+    nav = float(a.get("nav", INIT_CASH))
+    peak = max(float(a.get("peak_nav", INIT_CASH)), nav)
+    dd_pct = (nav / peak - 1.0) * 100.0 if peak > 0 else 0.0
+    if dd_pct <= DD_PAUSE_THRESH:
+        return 0.0
+    scale = 0.5 if regime_slot_scale < 0.75 else 1.0
+    if dd_pct <= DD_HALF_THRESH:
+        scale *= 0.5
+    return scale
 
 
 def save_account(a: dict[str, Any]) -> None:
@@ -85,17 +162,30 @@ def load_account() -> dict[str, Any]:
 
 
 def _get_meta(code: str, uni: dict[str, Any], pos: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Resolve stock metadata with fallback for positions rotated out of HS300 (FIX-15)."""
+    """Resolve stock metadata with fallback for positions rotated out of HS300 (FIX-15) & ST ±5% (FIX-12)."""
     if code in uni:
-        return uni[code]
-    default_limit = 20 if code.startswith(("sh688", "sz30")) else (30 if code.startswith("bj") else 10)
+        meta = dict(uni[code])
+        if "ST" in str(meta.get("name", "")).upper():
+            meta["limit_pct"] = 5
+        meta.setdefault("sector", (pos or {}).get("sector", ""))
+        return meta
+    name = (pos or {}).get("name") or code
+    if "ST" in str(name).upper():
+        default_limit = 5
+    elif code.startswith(("sh688", "sz30")):
+        default_limit = 20
+    elif code.startswith("bj"):
+        default_limit = 30
+    else:
+        default_limit = 10
     default_lot = 200 if code.startswith("sh688") else 100
     return {
         "code": code,
-        "name": (pos or {}).get("name") or code,
-        "limit_pct": int((pos or {}).get("limit_pct", default_limit)),
+        "name": name,
+        "limit_pct": int((pos or {}).get("limit_pct", default_limit)) if "ST" not in str(name).upper() else 5,
         "min_lot": int((pos or {}).get("min_lot", default_lot)),
         "pool_tag": (pos or {}).get("pool_tag", "LEGACY"),
+        "sector": (pos or {}).get("sector", ""),
     }
 
 
@@ -283,8 +373,20 @@ def _run_one_day(
         # FIX-03: apply Scheme B qfq seam ratios to open positions & pending plan orders
         _apply_qfq_adjustments(a, plan, today, adj_map or {})
 
-        # Estimate opening equity cap for single-stock limit
-        cur_nav_cap = max(float(a.get("nav", INIT_CASH)), float(a.get("cash", INIT_CASH))) * MAX_SLOT_FRAC * 1.01
+        # FIX-14: independently enforce HS300 < MA60 regime scale & drawdown circuit breaker
+        prev_bench_date = bench_dates[bench_dates.index(today) - 1] if (today in bench_dates and bench_dates.index(today) > 0) else today
+        prev_regime = build_benchmark_regime(bench, prev_bench_date)[0]
+        regime_scale = float(prev_regime.get("regime_slot_scale", 1.0))
+        risk_scale = compute_risk_scale(a, regime_scale)
+        cur_nav_cap = max(float(a.get("nav", INIT_CASH)), float(a.get("cash", INIT_CASH))) * MAX_SLOT_FRAC * risk_scale * 1.01
+        slip = SLIPPAGE_BPS / 10000.0
+        stop_slip = STOP_SLIPPAGE_BPS / 10000.0
+
+        def _update_consec(pnl_val: float) -> None:
+            if pnl_val < 0:
+                a["consec_losses"] = int(a.get("consec_losses", 0)) + 1
+            else:
+                a["consec_losses"] = 0
 
         # ---------- 1. Execute prior day's conditional plan orders ----------
         exec_plan_ids = a.setdefault("executed_plan_ids", [])
@@ -298,30 +400,39 @@ def _run_one_day(
                 t = o.get("type")
                 if not code or code not in data:
                     continue
-                _, r = bar_at(data[code], today)
-                if not r:
+                bar_idx, r = bar_at(data[code], today)
+                if not r or not is_bar_tradable(r):
                     continue
+                prev_close = data[code][bar_idx - 1]["c"] if (bar_idx is not None and bar_idx > 0) else None
                 if t == "limit_buy" and code not in uni:
                     continue
                 meta = _get_meta(code, uni, a["positions"].get(code))
                 fill = None
                 if t == "limit_buy" and r["l"] <= o["price"]:
-                    fill = min(r["o"], o["price"])
+                    fill = min(r["o"], o["price"]) * (1.0 + slip)
                 elif t == "limit_sell" and r["h"] >= o["price"]:
-                    fill = max(r["o"], o["price"])
+                    fill = max(r["o"], o["price"]) * (1.0 - slip)
                 elif t == "stop_loss" and r["l"] <= o["price"]:
-                    fill = min(r["o"], o["price"])
+                    fill = min(r["o"], o["price"]) * (1.0 - stop_slip)
                 elif t == "close_sell":
-                    fill = r["c"]
-                if fill is None:
+                    fill = r["c"] * (1.0 - slip)
+                if fill is None or fill <= 0:
                     continue
 
                 if t == "limit_buy":
+                    if risk_scale <= 0.0:
+                        continue
                     if code in a["positions"]:
                         continue
                     if len(a["positions"]) >= MAX_POSITIONS:
                         continue
-                    if is_locked_limit(r, meta["limit_pct"], "buy"):
+                    sector = str(meta.get("sector") or "")
+                    if sector:
+                        sec_cnt = sum(1 for p in a["positions"].values() if str(p.get("sector") or "") == sector)
+                        if sec_cnt >= MAX_PER_SECTOR:
+                            continue
+                    buy_timing = "open" if r["o"] <= o["price"] else "any"
+                    if is_limit_blocked(r, meta["limit_pct"], "buy", timing=buy_timing, prev_close=prev_close):
                         continue
                     stop = o.get("stop")
                     if stop is not None:
@@ -336,10 +447,13 @@ def _run_one_day(
                     min_lot = int(meta["min_lot"])
                     amt = min(float(o.get("amount") or 0), cur_nav_cap)
                     sh = int(amt / fill / min_lot) * min_lot
+                    # FIX-12: volume participation cap (<= 5% of bar volume)
+                    max_sh_vol = int((float(r["v"]) * MAX_VOL_PARTICIPATION) // min_lot) * min_lot
+                    sh = min(sh, max_sh_vol)
                     if sh < min_lot:
                         continue
                     gross = sh * fill
-                    fee = calc_buy_fee(gross)
+                    fee = calc_buy_fee(gross, today)
                     total_cost = gross + fee
                     if total_cost > a["cash"]:
                         continue
@@ -350,6 +464,7 @@ def _run_one_day(
                         "name": meta["name"],
                         "limit_pct": int(meta["limit_pct"]),
                         "min_lot": min_lot,
+                        "sector": sector,
                         "shares": sh,
                         "cost": round(fill, 4),
                         "entry_fee": round(fee, 2),
@@ -378,13 +493,14 @@ def _run_one_day(
                     pos = a["positions"].get(code)
                     if not pos or pos.get("entry_date") == today:
                         continue
-                    if is_locked_limit(r, meta["limit_pct"], "sell"):
+                    sell_timing = "close" if t == "close_sell" else "intraday"
+                    if is_limit_blocked(r, meta["limit_pct"], "sell", timing=sell_timing, prev_close=prev_close):
                         continue
                     sh = pos["shares"] if o.get("shares") in (None, "all") else min(int(o["shares"]), pos["shares"])
                     qf = float(pos.get("qfq_factor", 1.0)) or 1.0
                     settle_px = fill / qf
                     gross = sh * settle_px
-                    fee = calc_sell_fee(gross)
+                    fee = calc_sell_fee(gross, today)
                     net_proceeds = gross - fee
                     entry_fee_share = pos.get("entry_fee", 0.0) * (sh / pos["shares"])
                     cost_basis = (pos["cost"] / qf) * sh
@@ -399,6 +515,7 @@ def _run_one_day(
                     pos["shares"] -= sh
                     pos["entry_fee"] = max(0.0, pos.get("entry_fee", 0.0) - entry_fee_share)
                     if pos["shares"] <= 0:
+                        _update_consec(pnl)
                         del a["positions"][code]
             pid = str(plan.get("plan_id") or plan.get("date") or "")
             if pid and pid not in exec_plan_ids:
@@ -408,13 +525,16 @@ def _run_one_day(
         for code, pos in list(a["positions"].items()):
             if code not in data:
                 continue
-            _, r = bar_at(data[code], today)
+            bar_idx, r = bar_at(data[code], today)
             if not r:
                 continue
+            prev_close = data[code][bar_idx - 1]["c"] if (bar_idx is not None and bar_idx > 0) else None
             meta = _get_meta(code, uni, pos)
             qf = float(pos.get("qfq_factor", 1.0)) or 1.0
             pos["days"] = int(pos.get("days", 0)) + 1
             pos["last_close"] = round(r["c"], 3)
+            if not is_bar_tradable(r):
+                continue
             # T+1: cannot sell on entry day; record highest without pre-entry lookahead (FIX-10)
             if pos.get("entry_date") == today:
                 hi_ref = r["c"] if pos.get("intraday_entry") else r["h"]
@@ -423,12 +543,12 @@ def _run_one_day(
 
             # (a) First check stop-loss active at start of day (from prior close)
             stop_active = pos.get("stop")
-            if stop_active and r["l"] <= stop_active and not is_locked_limit(r, meta["limit_pct"], "sell"):
+            if stop_active and r["l"] <= stop_active and not is_limit_blocked(r, meta["limit_pct"], "sell", timing="intraday", prev_close=prev_close):
                 sh = pos["shares"]
-                fill = min(r["o"], stop_active)
+                fill = min(r["o"], stop_active) * (1.0 - stop_slip)
                 settle_px = fill / qf
                 gross = sh * settle_px
-                fee = calc_sell_fee(gross)
+                fee = calc_sell_fee(gross, today)
                 net_proceeds = gross - fee
                 cost_basis = (pos["cost"] / qf) * sh
                 pnl = net_proceeds - (cost_basis + pos.get("entry_fee", 0.0))
@@ -440,16 +560,17 @@ def _run_one_day(
                     "pnl": round(pnl, 2), "note": "止损单触发(1R保本)" if pos.get("protected_1r") else "止损单触发",
                     "type": "stop_loss",
                 })
+                _update_consec(pnl)
                 del a["positions"][code]
                 continue
 
             # (b) Adaptive holding period expiration -> close sell
-            if pos["days"] >= int(pos.get("hold", 12)) and not is_locked_limit(r, meta["limit_pct"], "sell"):
+            if pos["days"] >= int(pos.get("hold", 12)) and not is_limit_blocked(r, meta["limit_pct"], "sell", timing="close", prev_close=prev_close):
                 sh = pos["shares"]
-                fill = r["c"]
+                fill = r["c"] * (1.0 - slip)
                 settle_px = fill / qf
                 gross = sh * settle_px
-                fee = calc_sell_fee(gross)
+                fee = calc_sell_fee(gross, today)
                 net_proceeds = gross - fee
                 cost_basis = (pos["cost"] / qf) * sh
                 pnl = net_proceeds - (cost_basis + pos.get("entry_fee", 0.0))
@@ -460,17 +581,18 @@ def _run_one_day(
                     "fee": round(fee, 2), "amount": round(net_proceeds, 2),
                     "pnl": round(pnl, 2), "note": f"自适应持有到期({pos.get('hold', 12)}日)", "type": "close_sell",
                 })
+                _update_consec(pnl)
                 del a["positions"][code]
                 continue
 
             # (c) Time stop (if configured)
             ts = pos.get("time_stop")
-            if ts and pos["days"] >= ts.get("day", 99) and r["c"] < ts.get("price", 0) and not is_locked_limit(r, meta["limit_pct"], "sell"):
+            if ts and pos["days"] >= ts.get("day", 99) and r["c"] < ts.get("price", 0) and not is_limit_blocked(r, meta["limit_pct"], "sell", timing="close", prev_close=prev_close):
                 sh = pos["shares"]
-                fill = r["c"]
+                fill = r["c"] * (1.0 - slip)
                 settle_px = fill / qf
                 gross = sh * settle_px
-                fee = calc_sell_fee(gross)
+                fee = calc_sell_fee(gross, today)
                 net_proceeds = gross - fee
                 cost_basis = (pos["cost"] / qf) * sh
                 pnl = net_proceeds - (cost_basis + pos.get("entry_fee", 0.0))
@@ -481,10 +603,11 @@ def _run_one_day(
                     "fee": round(fee, 2), "amount": round(net_proceeds, 2),
                     "pnl": round(pnl, 2), "note": "时间止损", "type": "close_sell",
                 })
+                _update_consec(pnl)
                 del a["positions"][code]
                 continue
 
-            # (d) AFTER exit checks, update highest & arm 1R breakeven (cost * 1.003) for NEXT trading day
+            # (d) AFTER exit checks, update highest & arm 1R breakeven (cost * 1.004) for NEXT trading day
             if pos.get("init_stop") is not None:
                 R = max(pos["cost"] - pos["init_stop"], pos["cost"] * 0.015)
                 pos["highest"] = round(max(float(pos.get("highest", pos["cost"])), r["h"]), 4)
@@ -519,6 +642,10 @@ def _run_one_day(
     nav = round(a["cash"] + mv, 2)
     a["cash"] = round(a["cash"], 2)
     a["nav"] = nav
+    peak_nav = round(max(float(a.get("peak_nav", INIT_CASH)), nav), 2)
+    a["peak_nav"] = peak_nav
+    a["drawdown_pct"] = round((nav / peak_nav - 1.0) * 100.0, 2) if peak_nav > 0 else 0.0
+    a["consec_losses"] = int(a.get("consec_losses", 0))
     a["last_date"] = today
     save_account(a)
 

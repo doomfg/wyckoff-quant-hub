@@ -30,6 +30,7 @@ class MarketPanel:
     turnover: np.ndarray           # (T, N) fraction (0..1)
     amount: np.ndarray             # (T, N) RMB
     raw_price: np.ndarray          # (T, N) approx unadjusted VWAP for lot sizing
+    open_raw: np.ndarray           # (T, N) causal unadjusted open price (FIX-11)
     valid: np.ndarray              # (T, N) bool
     limit_pct: np.ndarray          # (T, N) float (date-aware: ChiNext 10% pre-2020-08-24)
     min_lot: np.ndarray            # (N,) int (200 STAR, 100 others)
@@ -98,16 +99,37 @@ def load_panel(start_date: str = "2015-01-01", end_date: str | None = None) -> M
         if "amount" in df.columns:
             amt_m[:, j] = df["amount"].to_numpy(dtype=np.float64)
 
-    valid = np.isfinite(close_m) & (close_m > 0) & np.isfinite(open_m) & (open_m > 0) & (vol_m >= 0)
+    valid = (
+        np.isfinite(close_m) & (close_m > 0)
+        & np.isfinite(open_m) & (open_m > 0)
+        & np.isfinite(high_m) & np.isfinite(low_m)
+        & (high_m >= low_m) & (low_m > 0)
+        & np.isfinite(vol_m) & (vol_m > 0)
+    )
     with np.errstate(divide="ignore", invalid="ignore"):
         vwap = np.where((amt_m > 0) & (vol_m > 0), amt_m / vol_m, close_m)
     raw_price = np.where(np.isfinite(vwap) & (vwap > 0), vwap, close_m)
 
-    # Date-aware limit_pct
+    # Strictly causal unadjusted open proxy (uses only day t open & day t-1 raw_price/close)
+    open_raw = np.copy(open_m)
+    if T > 1:
+        prev_raw = raw_price[:-1]
+        prev_c = close_m[:-1]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            est_o = np.where(
+                np.isfinite(prev_raw) & (prev_raw > 0) & np.isfinite(prev_c) & (prev_c > 0) & np.isfinite(open_m[1:]) & (open_m[1:] > 0),
+                prev_raw * (open_m[1:] / prev_c),
+                open_m[1:],
+            )
+        open_raw[1:] = np.where(np.isfinite(est_o) & (est_o > 0), est_o, open_m[1:])
+
+    # Date-aware limit_pct (with ST ±5% detection)
     lim = np.full((T, N), 0.10, dtype=np.float64)
     chinext_reform = dates >= "2020-08-24"
     for j, code in enumerate(codes):
-        if code.startswith("bj"):
+        if "ST" in str(meta_by_code[code].get("name", "")).upper():
+            lim[:, j] = 0.05
+        elif code.startswith("bj"):
             lim[:, j] = 0.30
         elif code.startswith("sh688"):
             lim[:, j] = 0.20
@@ -158,6 +180,7 @@ def load_panel(start_date: str = "2015-01-01", end_date: str | None = None) -> M
         turnover=to_m,
         amount=amt_m,
         raw_price=raw_price,
+        open_raw=open_raw,
         valid=valid,
         limit_pct=lim,
         min_lot=min_lot,
