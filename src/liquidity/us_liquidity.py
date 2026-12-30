@@ -13,23 +13,27 @@
 """
 from __future__ import annotations
 
+import bisect
 import json
+import math
 import subprocess
 import sys
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+from src.common.http_utils import http_get_json, http_get_text
+from src.common.json_utils import dump_json, safe_float
 from src.common.tz import sh_timestamp, sh_today, sh_today_str
 
 OUT_DIR = REPO_ROOT / "data" / "liquidity"
 US_DIR = OUT_DIR / "us"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0"
+MIN_HISTORY_ROWS = 30
 
 FRED_SERIES = [
     "WALCL", "WTREGEN", "WRESBAL", "RRPONTSYD", "RPONTSYD",
@@ -54,8 +58,7 @@ def _fetch_fred_csv(sid: str, cosd: str) -> list[tuple[str, float]]:
     except Exception:
         pass
     if not txt:
-        with urllib.request.urlopen(url, timeout=15) as r:
-            txt = r.read().decode("utf-8", "ignore")
+        txt = http_get_text(url, timeout=15, retries=3)
     lines = [x.strip() for x in txt.splitlines() if x.strip()]
     if not lines or not lines[0].lower().startswith(("observation_date,", "date,")):
         return []
@@ -64,17 +67,14 @@ def _fetch_fred_csv(sid: str, cosd: str) -> list[tuple[str, float]]:
         parts = ln.split(",", 1)
         if len(parts) != 2 or parts[1] in ("", "."):
             continue
-        try:
-            out.append((parts[0][:10], float(parts[1])))
-        except ValueError:
-            continue
+        val = safe_float(parts[1])
+        if val is not None:
+            out.append((parts[0][:10], val))
     return out
 
 
 def _fetch_json(url: str, timeout: int = 12) -> Any:
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8", "ignore"))
+    return http_get_json(url, headers={"User-Agent": UA}, timeout=timeout, retries=3)
 
 
 def _latest(series: list[tuple[str, float]]) -> tuple[str | None, float | None]:
@@ -90,14 +90,35 @@ def _delta(series: list[tuple[str, float]], steps: int = 1) -> float | None:
 
 
 def _lookup_le(series_map: dict[str, float], sorted_dates: list[str], dt: str) -> float | None:
-    """Return latest value with date <= dt."""
-    val = None
-    for d in sorted_dates:
-        if d <= dt:
-            val = series_map[d]
-        else:
-            break
-    return val
+    """Return latest value with date <= dt using binary search."""
+    if not sorted_dates:
+        return None
+    idx = bisect.bisect_right(sorted_dates, dt) - 1
+    if idx < 0:
+        return None
+    return series_map.get(sorted_dates[idx])
+
+
+def _aligned_spread(
+    s1: list[tuple[str, float]],
+    s2: list[tuple[str, float]],
+) -> tuple[str | None, float | None, float | None, float | None]:
+    """Compute s1 - s2 on latest common date; fallback to _lookup_le at s1[-1] date if disjoint."""
+    if not s1 or not s2:
+        return None, None, None, None
+    m1 = dict(s1)
+    m2 = dict(s2)
+    common = sorted(set(m1) & set(m2))
+    if common:
+        dt = common[-1]
+        v1, v2 = m1[dt], m2[dt]
+        return dt, v1, v2, v1 - v2
+    dt = s1[-1][0]
+    v1 = s1[-1][1]
+    v2 = _lookup_le(m2, sorted(m2), dt)
+    if v2 is None:
+        return dt, v1, None, None
+    return dt, v1, v2, v1 - v2
 
 
 def classify_corridor(sofr: float | None, iorb: float | None, srf_rate: float | None, srf_bal_b: float | None) -> str:
@@ -279,29 +300,64 @@ def run() -> dict[str, Any]:
     sofr_iorb_bp = (sofr - iorb) * 100.0 if (sofr is not None and iorb is not None) else None
     sofr_effr_bp = (sofr - effr) * 100.0 if (sofr is not None and effr is not None) else None
 
-    # Fed Net Liquidity = WALCL - TGA - ON RRP
-    net_liq_t = (walcl_t - tga_t - rrp_t) if (walcl_t is not None and tga_t is not None and rrp_t is not None) else None
-
-    # Build aligned ~180-day history (anchored on SOFR dates)
+    # Build unified maps (overlaying daily DTS TGA, NY Fed RRP & SOFR onto FRED series)
     walcl_m_map = {d: v / 1e6 for d, v in fred["WALCL"]}
-    wt_m_map = {d: v / 1e6 for d, v in fred["WTREGEN"]}
+    tga_m_map = {d: v / 1e6 for d, v in fred["WTREGEN"]}
+    for d, v in tga_daily:
+        if math.isfinite(v):
+            tga_m_map[d] = v
     res_m_map = {d: v / 1e6 for d, v in fred["WRESBAL"]}
     rrp_m_map = {d: v / 1e3 for d, v in fred["RRPONTSYD"]}
+    if ny_rrp_d and ny_rrp_b is not None and math.isfinite(ny_rrp_b):
+        rrp_m_map[ny_rrp_d] = ny_rrp_b / 1e3
+    sofr_map = dict(fred["SOFR"])
+    if ny_sofr_d and ny_sofr_v is not None and math.isfinite(ny_sofr_v):
+        sofr_map[ny_sofr_d] = ny_sofr_v
     iorb_map = dict(fred["IORB"])
     ig_map = dict(fred["BAMLC0A0CM"])
     bbb_map = dict(fred["BAMLC0A4CBBB"])
     hy_map = dict(fred["BAMLH0A0HYM2"])
     ccc_map = dict(fred["BAMLH0A3HYC"])
     y10_map = dict(fred["DGS10"])
-    w_dates, wt_dates, r_dates, rrp_dates = sorted(walcl_m_map), sorted(wt_m_map), sorted(res_m_map), sorted(rrp_m_map)
+
+    w_dates = sorted(walcl_m_map)
+    tga_dates = sorted(tga_m_map)
+    r_dates = sorted(res_m_map)
+    rrp_dates = sorted(rrp_m_map)
+    s_dates = sorted(sofr_map)
     i_dates = sorted(iorb_map)
+    ig_dates = sorted(ig_map)
+    bbb_dates = sorted(bbb_map)
+    hy_dates = sorted(hy_map)
+    ccc_dates = sorted(ccc_map)
+    y10_dates = sorted(y10_map)
+
+    anchor_dates = s_dates[-180:]
+    core_latest_candidates = [d for d in (sofr_d, tga_d, rrp_d, walcl_d) if d]
+    latest_core_d = max(core_latest_candidates) if core_latest_candidates else None
+    if latest_core_d:
+        if not anchor_dates:
+            anchor_dates = [latest_core_d]
+        elif latest_core_d > anchor_dates[-1]:
+            anchor_dates.append(latest_core_d)
+
+    # Fed Net Liquidity = WALCL - TGA - ON RRP (consistent with unified history maps)
+    walcl_latest_h = _lookup_le(walcl_m_map, w_dates, latest_core_d) if latest_core_d else walcl_t
+    tga_latest_h = _lookup_le(tga_m_map, tga_dates, latest_core_d) if latest_core_d else tga_t
+    rrp_latest_h = _lookup_le(rrp_m_map, rrp_dates, latest_core_d) if latest_core_d else rrp_t
+    net_liq_t = (
+        (walcl_latest_h - tga_latest_h - rrp_latest_h)
+        if (walcl_latest_h is not None and tga_latest_h is not None and rrp_latest_h is not None)
+        else None
+    )
 
     history: list[dict[str, Any]] = []
-    for d, sv in fred["SOFR"][-180:]:
+    for d in anchor_dates:
         wv = _lookup_le(walcl_m_map, w_dates, d)
-        tv = _lookup_le(wt_m_map, wt_dates, d)
+        tv = _lookup_le(tga_m_map, tga_dates, d)
         rv = _lookup_le(res_m_map, r_dates, d)
         rrpv = _lookup_le(rrp_m_map, rrp_dates, d)
+        sv = _lookup_le(sofr_map, s_dates, d)
         iv = _lookup_le(iorb_map, i_dates, d)
         nl = (wv - tv - rrpv) if (wv is not None and tv is not None and rrpv is not None) else None
         history.append({
@@ -310,23 +366,32 @@ def run() -> dict[str, Any]:
             "reserves_t": round(rv, 3) if rv is not None else None,
             "tga_t": round(tv, 3) if tv is not None else None,
             "rrp_t": round(rrpv, 3) if rrpv is not None else None,
-            "sofr_iorb_bp": round((sv - iv) * 100.0, 1) if iv is not None else None,
-            "ig_oas": ig_map.get(d),
-            "bbb_oas": bbb_map.get(d),
-            "hy_oas": hy_map.get(d),
-            "ccc_oas": ccc_map.get(d),
-            "us10y": y10_map.get(d),
+            "sofr_iorb_bp": round((sv - iv) * 100.0, 1) if (sv is not None and iv is not None) else None,
+            "ig_oas": _lookup_le(ig_map, ig_dates, d),
+            "bbb_oas": _lookup_le(bbb_map, bbb_dates, d),
+            "hy_oas": _lookup_le(hy_map, hy_dates, d),
+            "ccc_oas": _lookup_le(ccc_map, ccc_dates, d),
+            "us10y": _lookup_le(y10_map, y10_dates, d),
         })
-    net_liq_wow_b = None
-    if len(history) > 5 and history[-1]["net_liq_t"] is not None and history[-6]["net_liq_t"] is not None:
-        net_liq_wow_b = (history[-1]["net_liq_t"] - history[-6]["net_liq_t"]) * 1000.0
 
-    # Commercial paper spreads (30D)
-    a2p2_d, a2p2_r = _latest(fred["RIFSPPNA2P2D30NB"])
-    aa_cp_d, aa_cp_r = _latest(fred["RIFSPPNAAD30NB"])
-    abcp_d, abcp_r = _latest(fred["RIFSPPAAAD30NB"])
-    a2p2_sp = (a2p2_r - aa_cp_r) if (a2p2_r is not None and aa_cp_r is not None) else None
-    abcp_sp = (abcp_r - effr) if (abcp_r is not None and effr is not None) else None
+    # Calendar d - 7d net liquidity WoW change (avoids 10-day holiday drift)
+    net_liq_wow_b = None
+    nl_map = {h["date"]: h["net_liq_t"] for h in history if h["net_liq_t"] is not None}
+    if nl_map:
+        nl_dates = sorted(nl_map)
+        last_nl_d = nl_dates[-1]
+        last_nl_v = nl_map[last_nl_d]
+        try:
+            target_7d = (date.fromisoformat(last_nl_d) - timedelta(days=7)).isoformat()
+            prev_nl_v = _lookup_le(nl_map, nl_dates, target_7d)
+            if prev_nl_v is not None:
+                net_liq_wow_b = (last_nl_v - prev_nl_v) * 1000.0
+        except ValueError:
+            net_liq_wow_b = None
+
+    # Commercial paper spreads (30D, date-aligned)
+    a2p2_d, a2p2_r, aa_cp_r, a2p2_sp = _aligned_spread(fred["RIFSPPNA2P2D30NB"], fred["RIFSPPNAAD30NB"])
+    abcp_d, abcp_r, _, abcp_sp = _aligned_spread(fred["RIFSPPAAAD30NB"], fred["EFFR"])
 
     # Credit spreads & macro stress
     ig_d, ig = _latest(fred["BAMLC0A0CM"])
@@ -341,7 +406,19 @@ def run() -> dict[str, Any]:
     nfci_d, nfci = _latest(fred["NFCI"])
     vix_d, vix = _latest(fred["VIXCLS"])
 
+    # Core failure guard: never overwrite good snapshots/history on total/core outage
+    ok_cnt = sum(1 for v in health.values() if v == "ok")
+    if ok_cnt == 0 or (not fred["SOFR"] and net_liq_t is None):
+        raise RuntimeError(
+            f"US liquidity core sources unavailable (ok={ok_cnt}/{len(health)}, net_liq_t={net_liq_t})"
+        )
+
     # Status per indicator
+    st_net_liq = (
+        "alert" if (net_liq_wow_b is not None and net_liq_wow_b <= -250.0)
+        else "warn" if (net_liq_wow_b is not None and net_liq_wow_b <= -100.0)
+        else ("ok" if net_liq_t is not None else "na")
+    )
     st_tga = "alert" if (wt_mom_b is not None and wt_mom_b > 400 and (res_wow_b or 0) < 0) else (
         "warn" if (wt_wow_b is not None and wt_wow_b > 150) else ("ok" if tga_t is not None else "na")
     )
@@ -390,7 +467,7 @@ def run() -> dict[str, Any]:
         summary += " 五段传导链均在正常区间。"
 
     indicators = [
-        {"stage": 1, "code": "NET_LIQ", "name": "Fed 净流动性", "value": f"{net_liq_t:.3f} 万亿$" if net_liq_t is not None else "-", "change": f"周 {net_liq_wow_b:+.0f}B" if net_liq_wow_b is not None else "-", "status": st_res, "threshold": "WALCL − TGA − ON RRP", "date": walcl_d or "-", "source": "FRED 计算"},
+        {"stage": 1, "code": "NET_LIQ", "name": "Fed 净流动性", "value": f"{net_liq_t:.3f} 万亿$" if net_liq_t is not None else "-", "change": f"周 {net_liq_wow_b:+.0f}B" if net_liq_wow_b is not None else "-", "status": st_net_liq, "threshold": "WALCL − TGA − ON RRP（周Δ≤-100B预警/≤-250B警报）", "date": latest_core_d or walcl_d or "-", "source": f"FRED + {tga_src}"},
         {"stage": 1, "code": "TGA", "name": "TGA 财政部一般账户", "value": f"{tga_t:.3f} 万亿$" if tga_t is not None else "-", "change": tga_chg_txt or "-", "status": st_tga, "threshold": "正常 0.5-0.9T；周增>150B 预警", "date": tga_d or "-", "source": tga_src},
         {"stage": 1, "code": "RESERVES", "name": "银行准备金余额", "value": f"{res_t:.3f} 万亿$" if res_t is not None else "-", "change": f"周 {res_wow_b:+.0f}B" if res_wow_b is not None else "-", "status": st_res, "threshold": "正常≥2.8T；<2.8T 预警；<2.5T 警报", "date": res_d or "-", "source": "FRED WRESBAL(H.4.1)"},
         {"stage": 1, "code": "ON_RRP", "name": "ON RRP 隔夜逆回购", "value": f"{rrp_b:.1f} B$" if rrp_b is not None else "-", "change": f"{rrp_t:.3f}T" if rrp_t is not None else "-", "status": st_rrp, "threshold": "低位0-0.3T；>0.5T 避险预警", "date": rrp_d or "-", "source": rrp_src},
@@ -443,11 +520,18 @@ def run() -> dict[str, Any]:
     }
 
     with open(US_DIR / f"{today_s}.json", "w", encoding="utf-8") as fp:
-        json.dump(payload, fp, ensure_ascii=False, indent=2)
+        dump_json(payload, fp, ensure_ascii=False, indent=2)
     with open(US_DIR / "latest.json", "w", encoding="utf-8") as fp:
-        json.dump(payload, fp, ensure_ascii=False, indent=2)
-    with open(OUT_DIR / "us_history.json", "w", encoding="utf-8") as fp:
-        json.dump(history, fp, ensure_ascii=False)
+        dump_json(payload, fp, ensure_ascii=False, indent=2)
+    hist_path = OUT_DIR / "us_history.json"
+    if len(history) >= MIN_HISTORY_ROWS or (not hist_path.exists() and len(history) > 0):
+        with open(hist_path, "w", encoding="utf-8") as fp:
+            dump_json(history, fp, ensure_ascii=False)
+    else:
+        print(
+            f"[us_liquidity] WARN: history rows ({len(history)}) < {MIN_HISTORY_ROWS}; preserving existing us_history.json",
+            file=sys.stderr,
+        )
 
     print(
         f"[us_liquidity] {today_s} (data={payload['data_date']}) | {overall_map[overall]} | "

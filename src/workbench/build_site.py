@@ -150,28 +150,31 @@ def build() -> dict[str, Any]:
 
     wy_dates = sorted(wy_dates_set, reverse=True)
     wy_latest: dict[str, Any] = {}
-    for dt in wy_dates:
+    for idx, dt in enumerate(wy_dates):
         sh_day = [s for s in all_shadows if s.get("date") == dt]
         sc = scans_by_date.get(dt)
         pl = plans_by_date.get(dt)
         ia = ia_by_date.get(dt)
+        ps_day = paper_state if paper_state.get("date") == dt else None
+        # For the latest Wyckoff date, attach fallback paper_state/intraday_audit BEFORE writing
+        # so docs/data/wyckoff/{latest_dt}.json and docs/data/latest.json["wyckoff"] stay identical.
+        if idx == 0:
+            if not ps_day and paper_state:
+                ps_day = paper_state
+            if not ia and ia_latest:
+                ia = ia_latest
         bundle = {
             "date": dt,
             "scan": sc,
             "plan": pl,
             "shadows": sc.get("shadows", sh_day) if sc else sh_day,
-            "paper_state": paper_state if paper_state.get("date") == dt else None,
+            "paper_state": ps_day,
             "intraday_audit": ia,
         }
         with open(DOCS_DATA / "wyckoff" / f"{dt}.json", "w", encoding="utf-8") as fp:
             dump_json(bundle, fp, ensure_ascii=False)
-        if not wy_latest:
+        if idx == 0:
             wy_latest = bundle
-    # Ensure paper_state and intraday_audit are attached to latest view even if dates differ slightly
-    if wy_latest and not wy_latest.get("paper_state"):
-        wy_latest["paper_state"] = paper_state
-    if wy_latest and not wy_latest.get("intraday_audit") and ia_latest:
-        wy_latest["intraday_audit"] = ia_latest
 
     with open(DOCS_DATA / "wyckoff_nav.json", "w", encoding="utf-8") as fp:
         dump_json({

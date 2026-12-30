@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -26,13 +28,27 @@ def log(msg: str) -> None:
     print(msg, flush=True)
 
 
-def fetch(url: str, timeout: int = 30) -> str:
-    s = requests.Session()
-    s.headers.update({"User-Agent": UA, "Referer": "https://www.stats.gov.cn/"})
-    r = s.get(url, timeout=timeout)
-    r.encoding = "utf-8"
-    r.raise_for_status()
-    return r.text
+def fetch(url: str, timeout: int = 30, retries: int = 3, backoff_base: float = 0.8) -> str:
+    last_err: Exception | None = None
+    attempts = max(1, int(retries))
+    with requests.Session() as s:
+        s.headers.update({"User-Agent": UA, "Referer": "https://www.stats.gov.cn/"})
+        for attempt in range(attempts):
+            try:
+                r = s.get(url, timeout=timeout)
+                r.encoding = "utf-8"
+                r.raise_for_status()
+                return r.text
+            except requests.RequestException as e:
+                last_err = e
+                resp = getattr(e, "response", None)
+                if resp is not None and 400 <= resp.status_code < 500 and resp.status_code != 429:
+                    raise
+                if attempt >= attempts - 1:
+                    raise
+                delay = min(8.0, backoff_base * (2 ** attempt)) + random.uniform(0.0, 0.3)
+                time.sleep(delay)
+    raise last_err or RuntimeError(f"GET failed: {url}")
 
 
 def clean(html: str) -> str:

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -38,7 +39,7 @@ def fetch_tencent_m5(code: str, target_date: str, timeout: int = 8) -> list[dict
     url = f"https://ifzq.gtimg.cn/appstock/app/kline/mkline?param={code},m5,,320"
     day_prefix = target_date.replace("-", "")
     last_err: Exception | None = None
-    for _ in range(2):
+    for attempt in range(2):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": "https://gu.qq.com/"})
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -63,6 +64,8 @@ def fetch_tencent_m5(code: str, target_date: str, timeout: int = 8) -> list[dict
             return bars
         except Exception as e:
             last_err = e
+            if attempt == 0:
+                time.sleep(0.6)
     if last_err:
         raise last_err
     return []
@@ -264,11 +267,17 @@ def run(target_date: str | None = None) -> dict[str, Any]:
         "counts_by_badge": counts_by_badge,
         "items": dict(sorted(items.items())),
     }
-    with open(OUT_DIR / f"{dt}.json", "w", encoding="utf-8") as fp:
-        dump_json(payload, fp, ensure_ascii=False, indent=2)
-    if should_update_latest(OUT_DIR / "latest.json", dt, target_date):
-        with open(OUT_DIR / "latest.json", "w", encoding="utf-8") as fp:
+    if targets and not items:
+        print(
+            f"[intraday_audit] {dt} | ERROR: all {len(targets)} targets failed; preserving previous latest.json",
+            file=sys.stderr,
+        )
+    else:
+        with open(OUT_DIR / f"{dt}.json", "w", encoding="utf-8") as fp:
             dump_json(payload, fp, ensure_ascii=False, indent=2)
+        if should_update_latest(OUT_DIR / "latest.json", dt, target_date):
+            with open(OUT_DIR / "latest.json", "w", encoding="utf-8") as fp:
+                dump_json(payload, fp, ensure_ascii=False, indent=2)
 
     print(
         f"[intraday_audit] {dt} | audited={len(items)}/{len(targets)} | "
@@ -279,4 +288,5 @@ def run(target_date: str | None = None) -> dict[str, Any]:
 
 if __name__ == "__main__":
     dt_arg = sys.argv[sys.argv.index("--date") + 1] if "--date" in sys.argv else None
-    run(target_date=dt_arg)
+    res_payload = run(target_date=dt_arg)
+    raise SystemExit(1 if res_payload.get("target_count", 0) > 0 and res_payload.get("audited_count", 0) == 0 else 0)

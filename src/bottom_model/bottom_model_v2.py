@@ -10,14 +10,15 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import re
 import sys
 import time
-import urllib.request
 from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
+from src.common.http_utils import http_get_text
 from src.common.json_utils import dump_json, safe_float
 from src.common.tz import is_market_closed_sh, is_weekday_sh, sh_timestamp, sh_today, sh_today_str
 
@@ -32,18 +33,12 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 
 
 def http_get(url: str, timeout: int = 40, retries: int = 3) -> str:
-    last_err: Exception | None = None
-    for attempt in range(retries):
-        try:
-            req = urllib.request.Request(
-                url, headers={"User-Agent": UA, "Referer": "https://quote.eastmoney.com/"}
-            )
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.read().decode("utf-8", "ignore")
-        except Exception as e:
-            last_err = e
-            time.sleep(0.8 * (attempt + 1))
-    raise last_err or RuntimeError(f"GET failed: {url}")
+    return http_get_text(
+        url,
+        headers={"User-Agent": UA, "Referer": "https://quote.eastmoney.com/"},
+        timeout=timeout,
+        retries=retries,
+    )
 
 
 def fetch_csi300_history(start: str = "20150101") -> tuple[list[dict[str, Any]], bool]:
@@ -83,7 +78,8 @@ def fetch_csi300_history(start: str = "20150101") -> tuple[list[dict[str, Any]],
     except Exception as e:
         print(f"[WARN] CSI300 fetch failed ({e}), falling back to cache", file=sys.stderr)
     if CACHE_CSI.exists():
-        rows = json.load(open(CACHE_CSI, encoding="utf-8"))
+        with open(CACHE_CSI, encoding="utf-8") as fp:
+            rows = json.load(fp)
         rows.sort(key=lambda x: x["date"])
         return rows, True
     raise RuntimeError("CSI300 history unavailable (network failed and no cache)")
@@ -96,7 +92,7 @@ def fetch_margin(n: int = 40) -> list[dict[str, Any]]:
         f"&pageSize={n}&pageNumber=1"
     )
     d = json.loads(http_get(url))
-    rows = d.get("result", {}).get("data", []) or []
+    rows = (d.get("result") or {}).get("data") or []
     out = []
     for r in rows:
         out.append({
@@ -130,10 +126,168 @@ def months_improving(series: list[float]) -> int:
     return n
 
 
+def _is_consecutive_months(months: list[str]) -> bool:
+    if len(months) <= 1:
+        return True
+    for i in range(1, len(months)):
+        p, c = months[i - 1], months[i]
+        if not (re.fullmatch(r"\d{6}", p) and re.fullmatch(r"\d{6}", c)):
+            return False
+        py, pm = int(p[:4]), int(p[4:6])
+        cy, cm = int(c[:4]), int(c[4:6])
+        if (cy * 12 + cm) - (py * 12 + pm) != 1:
+            return False
+    return True
+
+
+def compute_monthly_hh_increments(recs: list[dict[str, Any]]) -> list[tuple[str, float]]:
+    """Convert household loan YTD cumulative records into exact single-month increments."""
+    by_month: dict[str, dict[str, Any]] = {}
+    for r in recs:
+        if r.get("status") != "ok":
+            continue
+        mk = str(r.get("month") or "").replace("-", "").strip()
+        if not re.fullmatch(r"\d{6}", mk):
+            continue
+        by_month[mk] = r
+
+    ytd_map: dict[str, float] = {}
+    for mk, r in by_month.items():
+        yv = safe_float(r.get("ytd_yi", r.get("increment_yi")))
+        if yv is not None:
+            ytd_map[mk] = yv
+
+    out: list[tuple[str, float]] = []
+    for mk in sorted(by_month.keys()):
+        r = by_month[mk]
+        mv = safe_float(r.get("monthly_yi"))
+        if mv is not None:
+            out.append((mk, round(mv, 2)))
+            continue
+        yv = ytd_map.get(mk)
+        if yv is None:
+            continue
+        yr, mo = int(mk[:4]), int(mk[4:6])
+        if mo == 1:
+            out.append((mk, round(yv, 2)))
+        else:
+            prev_mk = f"{yr:04d}{mo - 1:02d}"
+            prev_yv = ytd_map.get(prev_mk)
+            if prev_yv is not None:
+                out.append((mk, round(yv - prev_yv, 2)))
+    return out
+
+
+def score_household_loan(recs: list[dict[str, Any]]) -> tuple[int, str, list[float], list[str]]:
+    """Score household mid/long-term loans using true single-month increments."""
+    monthly = compute_monthly_hh_increments(recs)
+    if not monthly:
+        has_raw = any(r.get("status") == "ok" and safe_float(r.get("ytd_yi", r.get("increment_yi"))) is not None for r in recs)
+        return 0, ("累计数据不足以差分出单月增量" if has_raw else "无数据"), [], []
+    tail = monthly[-3:]
+    months = [m for m, _ in tail]
+    vals = [v for _, v in tail]
+    if (
+        len(vals) >= 3
+        and _is_consecutive_months(months)
+        and all(v > 0 for v in vals)
+        and vals[0] < vals[1] < vals[2]
+    ):
+        return 5, "连续3个月单月为正且严格递增", vals, months
+    pos_cnt = sum(1 for v in vals if v > 0)
+    if pos_cnt >= 2:
+        return 3, f"{pos_cnt}/{len(vals)}个月单月增量转正", vals, months
+    if vals[-1] > 0:
+        return 1, "最新月单月增量转正", vals, months
+    return 0, "单月增量未转正", vals, months
+
+
+def find_latest_rrr_cut_date(rrrows: list[dict[str, Any]]) -> datetime.date | None:
+    """Return latest effective date where reserve requirement ratio actually decreased (after < before)."""
+    pair_candidates = (
+        ("BEFORE_CHANGE_LARGE", "AFTER_CHANGE_LARGE"),
+        ("LARGE_BEFORE", "LARGE_AFTER"),
+        ("BEFORE_CHANGE_SMALL", "AFTER_CHANGE_SMALL"),
+        ("SMALL_BEFORE", "SMALL_AFTER"),
+        ("RESERVE_BEFORE", "RESERVE_AFTER"),
+        ("大型金融机构-调整前", "大型金融机构-调整后"),
+        ("中小金融机构-调整前", "中小金融机构-调整后"),
+    )
+    delta_candidates = ("CHANGE_RATE", "LARGE_CHANGE", "SMALL_CHANGE", "幅度")
+    cut_dates: list[datetime.date] = []
+    for row in rrrows:
+        if not isinstance(row, dict):
+            continue
+        dt_raw = str(row.get("REPORT_DATE") or row.get("TRADE_DATE") or row.get("生效时间") or "")[:10]
+        try:
+            dt = datetime.date.fromisoformat(dt_raw)
+        except ValueError:
+            continue
+        is_cut = False
+        saw_direction = False
+        for col_b, col_a in pair_candidates:
+            vb = safe_float(row.get(col_b))
+            va = safe_float(row.get(col_a))
+            if vb is not None and va is not None:
+                saw_direction = True
+                if va < vb - 1e-6:
+                    is_cut = True
+        if not saw_direction:
+            for col_d in delta_candidates:
+                vd = safe_float(row.get(col_d))
+                if vd is not None:
+                    saw_direction = True
+                    if vd < -1e-6:
+                        is_cut = True
+        if is_cut:
+            cut_dates.append(dt)
+    return max(cut_dates) if cut_dates else None
+
+
+def compute_fund_issuance_score(fd: Any) -> tuple[float | None, float | None, int]:
+    """Filter equity/hybrid funds and compare latest completed 3M rolling mean vs non-overlapping 3M rolling means."""
+    import pandas as pd
+
+    if fd is None or len(fd) == 0:
+        return None, None, 0
+    df = fd.copy()
+    type_col = next((c for c in ("基金类型", "类型", "fund_type") if c in df.columns), None)
+    if type_col is not None:
+        tser = df[type_col].astype(str)
+        equity_mask = tser.str.contains(r"股票|偏股|混合", regex=True) & ~tser.str.contains(r"债|货币|同业存单", regex=True)
+        df = df[equity_mask].copy()
+    if df.empty:
+        return None, None, 0
+
+    df["d"] = pd.to_datetime(df["成立日期"], errors="coerce")
+    df = df.dropna(subset=["d"]).copy()
+    if df.empty:
+        return None, None, 0
+    df["份额"] = pd.to_numeric(df["募集份额"], errors="coerce").fillna(0.0)
+    df["ym"] = df["d"].dt.to_period("M")
+    monthly = df.groupby("ym")["份额"].sum().sort_index()
+    if len(monthly) < 2:
+        return None, None, 0
+    completed = monthly.iloc[:-1]
+    roll3 = completed.rolling(3).mean().dropna()
+    if roll3.empty:
+        return None, None, 0
+    fund_recent = safe_float(roll3.iloc[-1])
+    hist = roll3.iloc[-39:-3]
+    if fund_recent is None or len(hist) < 12:
+        return fund_recent, None, 0
+    fund_pct = safe_float((hist < fund_recent).mean() * 100.0)
+    if fund_pct is None:
+        return fund_recent, None, 0
+    s_fund = 4 if fund_pct < 10 else 3 if fund_pct < 25 else 2 if fund_pct < 40 else 1 if fund_pct < 60 else 0
+    return fund_recent, fund_pct, s_fund
+
+
 def load_policy_bundle() -> dict[str, Any]:
     p = BASE / "policy_events.json"
     try:
-        return json.load(open(p, encoding="utf-8"))
+        with open(p, encoding="utf-8") as fp:
+            return json.load(fp)
     except Exception:
         return {"events": [], "last_reviewed_at": None}
 
@@ -258,19 +412,21 @@ def run(strict_date: bool = False) -> int:
         health["margin"] = f"err:{type(e).__name__}"
 
     # ============ ① 信贷 25 ============
-    m1 = [float(x["CURRENCY_SAME"]) for x in reversed(m1rows) if x.get("CURRENCY_SAME") is not None]
-    m2 = [float(x["BASIC_CURRENCY_SAME"]) for x in reversed(m1rows) if x.get("BASIC_CURRENCY_SAME") is not None]
-    m1_now = m1[-1] if m1 else 0.0
-    m1_up_months = months_improving(m1)
-    s_m1_up = 10 if m1_up_months >= 3 else 7 if m1_up_months == 2 else 4 if m1_up_months == 1 else 0
-    s_m1_lv = 4 if m1_now >= 5 else 2 if m1_now >= 3 else 1 if m1_now >= 1 else 0
+    m1 = [v for v in (safe_float(x.get("CURRENCY_SAME")) for x in reversed(m1rows)) if v is not None]
+    m2 = [v for v in (safe_float(x.get("BASIC_CURRENCY_SAME")) for x in reversed(m1rows)) if v is not None]
+    m1_now = m1[-1] if m1 else None
+    m1_up_months = months_improving(m1) if m1 else 0
+    if m1_now is None:
+        s_m1_up, s_m1_lv = 0, 0
+    else:
+        s_m1_up = 10 if m1_up_months >= 3 else 7 if m1_up_months == 2 else 4 if m1_up_months == 1 else 0
+        s_m1_lv = 4 if m1_now >= 5 else 2 if m1_now >= 3 else 1 if m1_now >= 1 else 0
 
     loan_yoy = [
-        float(x["LOAN_ACCUMULATE_SAME"])
-        for x in reversed(loanrows)
-        if x.get("LOAN_ACCUMULATE_SAME") is not None
+        v for v in (safe_float(x.get("LOAN_ACCUMULATE_SAME")) for x in reversed(loanrows))
+        if v is not None
     ]
-    loan_now = loan_yoy[-1] if loan_yoy else 0.0
+    loan_now = loan_yoy[-1] if loan_yoy else None
     if len(loan_yoy) >= 3:
         if loan_yoy[-1] > loan_yoy[-2] > loan_yoy[-3]:
             s_loan = 6
@@ -283,48 +439,50 @@ def run(strict_date: bool = False) -> int:
 
     hh_recs: list[dict[str, Any]] = []
     try:
-        hh_recs = json.load(open(BASE / "household_loan.json", encoding="utf-8"))
+        with open(BASE / "household_loan.json", encoding="utf-8") as fp:
+            hh_recs = json.load(fp)
     except Exception:
         hh_recs = []
-    hh_ok = [r for r in hh_recs if r.get("status") == "ok" and r.get("increment_yi") is not None]
-    hh_ok.sort(key=lambda r: r.get("month", ""))
+    hh_ok = [
+        r for r in hh_recs
+        if r.get("status") == "ok" and safe_float(r.get("ytd_yi", r.get("increment_yi"))) is not None
+    ]
+    hh_ok.sort(key=lambda r: str(r.get("month", "")))
     health["household_loan"] = f"ok({hh_ok[-1]['month']})" if hh_ok else "missing"
-    recent_inc = [float(r["increment_yi"]) for r in hh_ok[-3:]]
-    if not recent_inc:
-        s_hh, hh_note = 0, "无数据"
-    elif all(v > 0 for v in recent_inc) and len(recent_inc) >= 3 and recent_inc == sorted(recent_inc):
-        s_hh, hh_note = 5, f"{len(recent_inc)}个月连续为正且递增"
-    elif sum(1 for v in recent_inc if v > 0) >= 2:
-        s_hh, hh_note = 3, f"{sum(1 for v in recent_inc if v > 0)}/3个月增量转正"
-    elif recent_inc[-1] > 0:
-        s_hh, hh_note = 1, "最新月增量转正"
-    else:
-        s_hh, hh_note = 0, "增量未转正"
+    s_hh, hh_note, recent_inc, hh_months = score_household_loan(hh_recs)
+    hh_ytd_values = [safe_float(r.get("ytd_yi", r.get("increment_yi"))) for r in hh_ok[-3:]]
     dim1 = s_m1_up + s_m1_lv + s_loan + s_hh
 
     # ============ ② 周期 20 ============
-    ppi = [float(x["BASE_SAME"]) for x in reversed(ppirows) if x.get("BASE_SAME") is not None]
-    ppi_now = ppi[-1] if ppi else 0.0
-    ppi_up_months = months_improving(ppi)
-    s_ppi_up = 6 if ppi_up_months >= 3 else 4 if ppi_up_months == 2 else 2 if ppi_up_months == 1 else 0
-    s_ppi_lv = 3 if ppi_now > 0 else 2 if ppi_now > -1 else 0
+    ppi = [v for v in (safe_float(x.get("BASE_SAME")) for x in reversed(ppirows)) if v is not None]
+    ppi_now = ppi[-1] if ppi else None
+    ppi_up_months = months_improving(ppi) if ppi else 0
+    if ppi_now is None:
+        s_ppi_up, s_ppi_lv = 0, 0
+    else:
+        s_ppi_up = 6 if ppi_up_months >= 3 else 4 if ppi_up_months == 2 else 2 if ppi_up_months == 1 else 0
+        s_ppi_lv = 3 if ppi_now > 0 else 2 if ppi_now > -1 else 0
 
-    pmi = [float(x["MAKE_INDEX"]) for x in reversed(pm1rows) if x.get("MAKE_INDEX") is not None]
-    pmi_now = pmi[-1] if pmi else 0.0
-    s_pmi_lv = 2 if pmi_now >= 50 else 1.5 if pmi_now >= 49 else 1 if pmi_now >= 48 else 0
-    pmi_up = months_improving(pmi)
-    s_pmi_up = 1 if pmi_up >= 1 else 0
+    pmi = [v for v in (safe_float(x.get("MAKE_INDEX")) for x in reversed(pm1rows)) if v is not None]
+    pmi_now = pmi[-1] if pmi else None
+    pmi_up = months_improving(pmi) if pmi else 0
+    if pmi_now is None:
+        s_pmi_lv, s_pmi_up = 0, 0
+    else:
+        s_pmi_lv = 2 if pmi_now >= 50 else 1.5 if pmi_now >= 49 else 1 if pmi_now >= 48 else 0
+        s_pmi_up = 1 if pmi_up >= 1 else 0
 
     ind: dict[str, Any] = {}
     try:
-        ind = json.load(open(BASE / "industry_data.json", encoding="utf-8"))
+        with open(BASE / "industry_data.json", encoding="utf-8") as fp:
+            ind = json.load(fp)
     except Exception:
         ind = {}
-    rev_yoy = ind.get("revenue_cum_yoy")
-    inv_yoy = ind.get("inventory_finished_yoy")
+    rev_yoy = safe_float(ind.get("revenue_cum_yoy"))
+    inv_yoy = safe_float(ind.get("inventory_finished_yoy"))
     health["industry"] = f"ok({ind.get('month')})" if rev_yoy is not None and inv_yoy is not None else "missing"
-    s_rev = 2 if rev_yoy is None else (4 if rev_yoy > 5 else 3 if rev_yoy > 3 else 2 if rev_yoy > 0 else 0)
-    s_inv = 2 if inv_yoy is None else (4 if inv_yoy < 0 else 3 if inv_yoy < 3 else 2 if inv_yoy < 6 else 1 if inv_yoy < 10 else 0)
+    s_rev = 0 if rev_yoy is None else (4 if rev_yoy > 5 else 3 if rev_yoy > 3 else 2 if rev_yoy > 0 else 0)
+    s_inv = 0 if inv_yoy is None else (4 if inv_yoy < 0 else 3 if inv_yoy < 3 else 2 if inv_yoy < 6 else 1 if inv_yoy < 10 else 0)
     dim2 = s_ppi_up + s_ppi_lv + s_rev + s_inv + s_pmi_lv + s_pmi_up
 
     # ============ ③ 政策方向 20 ============
@@ -332,12 +490,7 @@ def run(strict_date: bool = False) -> int:
     ev = valid_events(policy_bundle.get("events", []), today)
     policy_alerts = compute_policy_alerts(policy_bundle, today)
     s_mon = 0.0
-    last_rr = None
-    if rrrows:
-        try:
-            last_rr = datetime.date.fromisoformat(rrrows[0]["REPORT_DATE"][:10])
-        except Exception:
-            last_rr = None
+    last_rr = find_latest_rrr_cut_date(rrrows)
     if last_rr and (today - last_rr).days <= 180:
         s_mon += 4
 
@@ -352,7 +505,7 @@ def run(strict_date: bool = False) -> int:
     except Exception as e:
         health["lpr"] = f"fallback({type(e).__name__})"
         mon_events = [e_item for e_item in ev if e_item["type"] == "货币"]
-        if any("降息" in e_item["title"] or "LPR" in e_item["title"] for e_item in mon_events):
+        if any(e_item.get("lpr_cut") is True for e_item in mon_events):
             s_mon += 4
     s_mon = min(s_mon, 8)
     s_fis = min(6, sum(e["score"] for e in ev if e["type"] == "财政"))
@@ -362,7 +515,7 @@ def run(strict_date: bool = False) -> int:
     # ============ ④ 政策落地 11 ============
     direct_raw = sum(e["score"] * e["direct"] / 3.0 for e in ev)
     s_direct = min(7.0, direct_raw * 7.0 / 10.0)
-    m1m2 = m1_now - (m2[-1] if m2 else 0.0)
+    m1m2 = (m1_now - m2[-1]) if (m1_now is not None and m2) else None
     s_trans = 0
     if len(m1) >= 3 and len(m2) >= 3:
         gaps = [m1[-i] - m2[-i] for i in (1, 2, 3)]
@@ -372,8 +525,8 @@ def run(strict_date: bool = False) -> int:
             s_trans = 2
     dim4 = s_direct + s_trans
 
-    # ============ ⑤ 情绪 24（六项各4分）============
-    bn_ratio, s_bn = None, 2
+    # ============ ⑤ 情绪 24（六项各4分，缺数给 0 不白送分）============
+    bn_ratio, s_bn = None, 0
     try:
         import akshare as ak
         df = ak.stock_a_below_net_asset_statistics()
@@ -391,30 +544,23 @@ def run(strict_date: bool = False) -> int:
     except Exception as e:
         health["below_net_asset"] = f"fallback({type(e).__name__})"
 
-    amt_ratio = amts[-1] / (sum(amts[-60:]) / 60) if len(amts) >= 60 else 1.0
-    s_amt = 4 if amt_ratio < 0.7 else 3 if amt_ratio < 0.85 else 2 if amt_ratio < 1.0 else 1 if amt_ratio < 1.3 else 0
+    if len(amts) >= 60:
+        amt_ratio = amts[-1] / (sum(amts[-60:]) / 60)
+        s_amt = 4 if amt_ratio < 0.7 else 3 if amt_ratio < 0.85 else 2 if amt_ratio < 1.0 else 1 if amt_ratio < 1.3 else 0
+    else:
+        amt_ratio = None
+        s_amt = 0
 
-    fund_pct, fund_recent, s_fund = None, None, 2
+    fund_pct, fund_recent, s_fund = None, None, 0
     try:
-        import akshare as ak, pandas as pd
+        import akshare as ak
         fd = ak.fund_new_found_em()
-        fd["d"] = pd.to_datetime(fd["成立日期"], errors="coerce")
-        fd = fd.dropna(subset=["d"]).copy()
-        fd["份额"] = pd.to_numeric(fd["募集份额"], errors="coerce").fillna(0)
-        fd["ym"] = fd["d"].dt.to_period("M")
-        monthly = fd.groupby("ym")["份额"].sum().sort_index()
-        recent = monthly.iloc[-4:-1]
-        fund_recent = safe_float(recent.mean())
-        hist = monthly.iloc[-39:-3]
-        if fund_recent is not None and len(hist) > 12:
-            fund_pct = safe_float((hist < fund_recent).mean() * 100)
-            if fund_pct is not None:
-                s_fund = 4 if fund_pct < 10 else 3 if fund_pct < 25 else 2 if fund_pct < 40 else 1 if fund_pct < 60 else 0
-        health["fund_issuance"] = "ok" if fund_recent is not None else "empty"
+        fund_recent, fund_pct, s_fund = compute_fund_issuance_score(fd)
+        health["fund_issuance"] = "ok" if fund_pct is not None else "empty"
     except Exception as e:
         health["fund_issuance"] = f"fallback({type(e).__name__})"
 
-    erp, erp_pct, s_erp = None, None, 2
+    erp, erp_pct, s_erp = None, None, 0
     try:
         import akshare as ak, pandas as pd
         y = ak.bond_zh_us_yield_em()[["日期", "中国国债收益率10年"]].copy()
@@ -424,20 +570,22 @@ def run(strict_date: bool = False) -> int:
         df = pd.concat([pe_ser.rename("pe"), y.rename("y10")], axis=1, sort=False).dropna()
         df = df[df["pe"] > 0]
         df["erp"] = 100.0 / df["pe"] - df["y10"]
-        erp = float(df["erp"].iloc[-1])
+        erp = safe_float(df["erp"].iloc[-1])
         hist = df["erp"].iloc[-2430:]
-        erp_pct = float((hist < erp).mean() * 100)
-        s_erp = 4 if erp_pct > 90 else 3 if erp_pct > 75 else 2 if erp_pct > 50 else 1 if erp_pct > 25 else 0
-        health["erp"] = "ok"
+        if erp is not None and not hist.empty:
+            erp_pct = safe_float((hist < erp).mean() * 100)
+            if erp_pct is not None:
+                s_erp = 4 if erp_pct > 90 else 3 if erp_pct > 75 else 2 if erp_pct > 50 else 1 if erp_pct > 25 else 0
+        health["erp"] = "ok" if erp_pct is not None else "empty"
     except Exception as e:
         health["erp"] = f"fallback({type(e).__name__})"
 
-    mg_chg20, s_mg = None, 2
+    mg_chg20, s_mg = None, 0
     if len(margin) >= 21 and margin[-21]["rzye"] > 0:
         mg_chg20 = (margin[-1]["rzye"] / margin[-21]["rzye"] - 1) * 100
         s_mg = 4 if mg_chg20 < -5 else 3 if mg_chg20 < -2 else 2 if mg_chg20 < 0 else 1 if mg_chg20 < 2 else 0
 
-    updown_repr, s_ud = None, 2
+    updown_repr, s_ud = None, 0
     try:
         import akshare as ak
         act = ak.stock_market_activity_legu()
@@ -446,7 +594,7 @@ def run(strict_date: bool = False) -> int:
         if up + dn > 0:
             updown_repr = up / (up + dn)
             s_ud = 4 if updown_repr < 0.30 else 3 if updown_repr < 0.40 else 2 if updown_repr < 0.50 else 1 if updown_repr < 0.65 else 0
-        health["updown"] = "ok"
+        health["updown"] = "ok" if updown_repr is not None else "empty"
     except Exception as e:
         health["updown"] = f"fallback({type(e).__name__})"
 
@@ -509,8 +657,9 @@ def run(strict_date: bool = False) -> int:
                     "m1_yoy": m1_now, "m1_up_months": m1_up_months,
                     "loan_yoy": loan_now, "score_m1_up": s_m1_up,
                     "score_m1_level": s_m1_lv, "score_loan": s_loan,
-                    "hh_increments": [r.get("increment_yi") for r in hh_ok[-3:]],
-                    "hh_months": [r.get("month") for r in hh_ok[-3:]],
+                    "hh_increments": recent_inc,
+                    "hh_months": hh_months,
+                    "hh_ytd_values": hh_ytd_values,
                     "hh_note": hh_note, "score_hh": s_hh,
                 },
             },
@@ -540,7 +689,7 @@ def run(strict_date: bool = False) -> int:
                 "score": round(dim4, 1), "max": 11,
                 "detail": {
                     "score_direct": round(s_direct, 1), "score_transmit": s_trans,
-                    "m1_m2_gap": round(m1m2, 2),
+                    "m1_m2_gap": None if m1m2 is None else round(m1m2, 2),
                 },
             },
             "情绪": {
@@ -548,7 +697,7 @@ def run(strict_date: bool = False) -> int:
                 "detail": {
                     "below_net_asset_ratio": None if bn_ratio is None else round(bn_ratio, 2),
                     "score_bn": s_bn,
-                    "amount_ratio": round(amt_ratio, 2), "score_amount": s_amt,
+                    "amount_ratio": None if amt_ratio is None else round(amt_ratio, 2), "score_amount": s_amt,
                     "fund_recent_month_yi": None if fund_recent is None else round(fund_recent, 1),
                     "fund_pct36m": None if fund_pct is None else round(fund_pct, 1),
                     "score_fund": s_fund,
@@ -569,7 +718,8 @@ def run(strict_date: bool = False) -> int:
     try:
         files = sorted(f for f in os.listdir(DATA_DIR) if f.endswith(".json") and f[:10] < dstr)
         if files:
-            prev = json.load(open(DATA_DIR / files[-1], encoding="utf-8"))
+            with open(DATA_DIR / files[-1], encoding="utf-8") as fp:
+                prev = json.load(fp)
             result["prev_date"] = prev.get("date")
             result["prev_total"] = prev.get("total_capped", prev.get("total"))
     except Exception:
@@ -614,19 +764,24 @@ def render(r: dict[str, Any], today: datetime.date) -> str:
     L.append("")
     x = d["信贷"]["detail"]
     L.append("## ① 信贷（定方向，25分）")
-    L.append(f"- M1同比 {x['m1_yoy']:+.1f}%，连续回升 {x['m1_up_months']} 个月 → {x['score_m1_up']}/10；水平分 {x['score_m1_level']}/4")
-    L.append(f"- 新增人民币贷款累计同比 {x['loan_yoy']:+.1f}% → {x['score_loan']}/6")
-    if x["hh_increments"]:
-        L.append(f"- 居民中长期贷款月度增量 {x['hh_increments']}（亿元）→ {x['score_hh']}/5，{x['hh_note']}")
+    m1_txt = f"{x['m1_yoy']:+.1f}%" if x.get("m1_yoy") is not None else "待获取"
+    loan_txt = f"{x['loan_yoy']:+.1f}%" if x.get("loan_yoy") is not None else "待获取"
+    L.append(f"- M1同比 {m1_txt}，连续回升 {x['m1_up_months']} 个月 → {x['score_m1_up']}/10；水平分 {x['score_m1_level']}/4")
+    L.append(f"- 新增人民币贷款累计同比 {loan_txt} → {x['score_loan']}/6")
+    if x.get("hh_increments"):
+        L.append(f"- 居民中长期贷款单月增量 {x['hh_increments']}（亿元）→ {x['score_hh']}/5，{x['hh_note']}")
     else:
         L.append(f"- 居民中长期贷款：{x['hh_note']} → {x['score_hh']}/5")
     L.append("")
     x = d["周期"]["detail"]
     L.append("## ② 周期（定时序，20分）")
-    L.append(f"- PPI同比 {x['ppi_yoy']:+.1f}%，连续改善 {x['ppi_up_months']} 个月 → {x['score_ppi_up']}/6；水平分 {x['score_ppi_level']}/3")
-    L.append(f"- 制造业PMI {x['pmi']:.1f}，连续回升 {x['pmi_up_months']} 个月 → {x['score_pmi_level'] + x['score_pmi_up']:.1f}/3")
-    if x["revenue_yoy"] is not None:
+    ppi_txt = f"{x['ppi_yoy']:+.1f}%" if x.get("ppi_yoy") is not None else "待获取"
+    pmi_txt = f"{x['pmi']:.1f}" if x.get("pmi") is not None else "待获取"
+    L.append(f"- PPI同比 {ppi_txt}，连续改善 {x['ppi_up_months']} 个月 → {x['score_ppi_up']}/6；水平分 {x['score_ppi_level']}/3")
+    L.append(f"- 制造业PMI {pmi_txt}，连续回升 {x['pmi_up_months']} 个月 → {x['score_pmi_level'] + x['score_pmi_up']:.1f}/3")
+    if x.get("revenue_yoy") is not None:
         L.append(f"- 规上工业企业营业收入累计同比 {x['revenue_yoy']:+.1f}% → {x['score_revenue']}/4")
+    if x.get("inventory_yoy") is not None:
         inv_tag = "去库存" if x["inventory_yoy"] < 0 else "库存累积" if x["inventory_yoy"] > 6 else "库存温和"
         L.append(f"- 产成品存货同比 {x['inventory_yoy']:+.1f}% → {x['score_inventory']}/4（{inv_tag}）")
     L.append("")
@@ -643,13 +798,15 @@ def render(r: dict[str, Any], today: datetime.date) -> str:
     L.append("")
     x = d["政策落地"]["detail"]
     L.append("## ④ 政策落地（定节奏，11分）")
-    L.append(f"- 工具直接性 {x['score_direct']:.1f}/7｜M1-M2剪刀差 {x['m1_m2_gap']:+.2f}pct，收窄传导分 {x['score_transmit']}/4")
+    gap_txt = f"{x['m1_m2_gap']:+.2f}pct" if x.get("m1_m2_gap") is not None else "待获取"
+    L.append(f"- 工具直接性 {x['score_direct']:.1f}/7｜M1-M2剪刀差 {gap_txt}，收窄传导分 {x['score_transmit']}/4")
     L.append("")
     x = d["情绪"]["detail"]
     L.append("## ⑤ 情绪（定性价比，24分）")
     bn = f"{x['below_net_asset_ratio']:.2f}%" if x["below_net_asset_ratio"] is not None else "取数失败"
     L.append(f"- 破净率 {bn} → {x['score_bn']}/4")
-    L.append(f"- 成交额/60日均值 {x['amount_ratio']:.2f} → {x['score_amount']}/4")
+    amt_txt = f"{x['amount_ratio']:.2f}" if x.get("amount_ratio") is not None else "待获取"
+    L.append(f"- 成交额/60日均值 {amt_txt} → {x['score_amount']}/4")
     if x["fund_pct36m"] is not None:
         L.append(f"- 基金发行：近3月月均 {x['fund_recent_month_yi']:.0f} 亿份，近3年分位 {x['fund_pct36m']:.0f}% → {x['score_fund']}/4")
     if x["erp_pct10y"] is not None:
