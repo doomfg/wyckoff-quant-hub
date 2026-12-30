@@ -69,7 +69,9 @@ def load_universe() -> dict[str, Any]:
         base["in_pool45"] = in_p45
         base["pool_tag"] = tag
         base["min_lot"] = 200 if code.startswith("sh688") else int(base.get("min_lot", 100))
-        if code.startswith("bj"):
+        if "ST" in str(base.get("name", "")).upper():
+            base["limit_pct"] = 5
+        elif code.startswith("bj"):
             base["limit_pct"] = 30
         elif code.startswith(("sh688", "sz300", "sz301", "sz302")):
             base["limit_pct"] = 20
@@ -118,7 +120,7 @@ def read_csv_bars(code: str, drop_intraday: bool = True) -> list[dict[str, Any]]
                 v = float(x.get("vol") or x.get("volume") or 0)
             except (KeyError, ValueError, TypeError):
                 continue
-            if c > 0 and l > 0:
+            if o > 0 and c > 0 and l > 0 and h >= max(o, c) and l <= min(o, c) and v >= 0:
                 rows.append({"date": d, "o": o, "c": c, "h": h, "l": l, "v": v})
     rows.sort(key=lambda r: r["date"])
     return rows
@@ -127,7 +129,10 @@ def read_csv_bars(code: str, drop_intraday: bool = True) -> list[dict[str, Any]]
 def _write_csv_bars(code: str, rows: list[tuple[str, float, float, float, float, float]]) -> None:
     MARKET_DIR.mkdir(parents=True, exist_ok=True)
     p = MARKET_DIR / f"{code}.csv"
-    by_date = {r[0]: r for r in rows if r[0] and r[2] > 0 and r[4] > 0}
+    by_date = {
+        r[0]: r for r in rows
+        if r[0] and r[1] > 0 and r[2] > 0 and r[4] > 0 and r[3] >= max(r[1], r[2]) and r[4] <= min(r[1], r[2]) and r[5] >= 0
+    }
     ordered = [by_date[k] for k in sorted(by_date)]
     with open(p, "w", newline="", encoding="utf-8") as fp:
         w = csv.writer(fp)

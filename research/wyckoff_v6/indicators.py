@@ -279,8 +279,13 @@ def compute_indicators(panel: MarketPanel) -> dict[str, Any]:
     # One-price limit-up / limit-down lock detection (relative tol for hfq float precision)
     with np.errstate(divide="ignore", invalid="ignore"):
         is_one_price = valid & ((rng / C) <= 1e-4) & ((body / C) <= 1e-4)
+        open_ret = np.where(np.isfinite(prev_c) & (prev_c > 0), O / prev_c - 1.0, np.nan)
     is_one_word_up = is_one_price & (ret1 >= panel.limit_pct * 0.90)
     is_one_word_down = is_one_price & (ret1 <= -panel.limit_pct * 0.90)
+    # Causal opening limit checks (zero dependence on day t H/L/C/amount, FIX-11)
+    is_open_limit_up = valid & (open_ret >= panel.limit_pct * 0.98)
+    is_open_limit_down = valid & (open_ret <= -panel.limit_pct * 0.98)
+    is_close_limit_down = valid & (ret1 <= -panel.limit_pct * 0.98)
 
     # Dead corner (《新威》p.65: >=3 consecutive narrowing inside-ish bars)
     narrow_step = valid & (H < prev_h) & (L > prev_l)
@@ -416,6 +421,8 @@ def compute_indicators(panel: MarketPanel) -> dict[str, Any]:
         "is_OKR": is_OKR, "is_VDB": is_VDB, "is_VSB": is_VSB,
         "is_fake_bear_real_bull": is_fake_bear_real_bull,
         "is_one_word_up": is_one_word_up, "is_one_word_down": is_one_word_down,
+        "is_open_limit_up": is_open_limit_up, "is_open_limit_down": is_open_limit_down,
+        "is_close_limit_down": is_close_limit_down,
         "is_dead_corner": is_dead_corner,
         "bb_lb_10": bb_lb_10, "bb_lb_1382": bb_lb_1382, "bb_ub_1382": bb_ub_1382,
         "bb_lb_1618": bb_lb_1618, "bb_ub_1618": bb_ub_1618,
