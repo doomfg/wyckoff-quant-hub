@@ -387,6 +387,41 @@ def _run_one_day(
             else:
                 a["consec_losses"] = 0
 
+        # ---------- 0. Execute pending exits queued at prior close (day t OPEN, FIX-10) ----------
+        for code, pos in list(a["positions"].items()):
+            pe = pos.get("pending_exit")
+            if not pe or code not in data or pos.get("entry_date") == today:
+                continue
+            bar_idx, r = bar_at(data[code], today)
+            if not r or not is_bar_tradable(r):
+                continue
+            prev_close = data[code][bar_idx - 1]["c"] if (bar_idx is not None and bar_idx > 0) else None
+            meta = _get_meta(code, uni, pos)
+            if is_limit_blocked(r, meta["limit_pct"], "sell", timing="open", prev_close=prev_close):
+                continue
+            sh = pos["shares"]
+            fill = r["o"] * (1.0 - slip)
+            if fill <= 0:
+                continue
+            qf = float(pos.get("qfq_factor", 1.0)) or 1.0
+            settle_px = fill / qf
+            gross = sh * settle_px
+            fee = calc_sell_fee(gross, today)
+            net_proceeds = gross - fee
+            cost_basis = (pos["cost"] / qf) * sh
+            pnl = net_proceeds - (cost_basis + pos.get("entry_fee", 0.0))
+            a["cash"] += net_proceeds
+            note_txt = f"自适应持有到期({pos.get('hold', 12)}日)" if pe == "TIME_EXPIRY" else str(pe)
+            executed.append({
+                "date": today, "code": code, "name": meta["name"], "side": "sell",
+                "shares": sh, "price": round(settle_px, 3), "gross": round(gross, 2),
+                "fee": round(fee, 2), "amount": round(net_proceeds, 2),
+                "pnl": round(pnl, 2), "note": note_txt,
+                "type": "open_sell",
+            })
+            _update_consec(pnl)
+            del a["positions"][code]
+
         # ---------- 1. Execute prior day's conditional plan orders ----------
         exec_plan_ids = a.setdefault("executed_plan_ids", [])
         if plan:
@@ -395,8 +430,9 @@ def _run_one_day(
                 plan = None
         if plan:
             raw_orders = list(plan.get("orders", []))
-            ordered_orders = [o for o in raw_orders if o.get("type") != "limit_buy"] + [
-                o for o in raw_orders if o.get("type") == "limit_buy"
+            buy_types = ("limit_buy", "open_buy")
+            ordered_orders = [o for o in raw_orders if o.get("type") not in buy_types] + [
+                o for o in raw_orders if o.get("type") in buy_types
             ]
             for o in ordered_orders:
                 code = o.get("code")
@@ -407,11 +443,13 @@ def _run_one_day(
                 if not r or not is_bar_tradable(r):
                     continue
                 prev_close = data[code][bar_idx - 1]["c"] if (bar_idx is not None and bar_idx > 0) else None
-                if t == "limit_buy" and code not in uni:
+                if t in buy_types and code not in uni:
                     continue
                 meta = _get_meta(code, uni, a["positions"].get(code))
                 fill = None
-                if t == "limit_buy" and r["l"] <= o["price"]:
+                if t == "open_buy" and r["o"] > 0:
+                    fill = r["o"] * (1.0 + slip)
+                elif t == "limit_buy" and r["l"] <= o["price"]:
                     fill = min(r["o"], o["price"]) * (1.0 + slip)
                 elif t == "limit_sell" and r["h"] >= o["price"]:
                     fill = max(r["o"], o["price"]) * (1.0 - slip)
@@ -422,7 +460,7 @@ def _run_one_day(
                 if fill is None or fill <= 0:
                     continue
 
-                if t == "limit_buy":
+                if t in buy_types:
                     if risk_scale <= 0.0:
                         continue
                     if code in a["positions"]:
@@ -434,7 +472,7 @@ def _run_one_day(
                         sec_cnt = sum(1 for p in a["positions"].values() if str(p.get("sector") or "") == sector)
                         if sec_cnt >= MAX_PER_SECTOR:
                             continue
-                    buy_timing = "open" if r["o"] <= o["price"] else "any"
+                    buy_timing = "open" if (t == "open_buy" or r["o"] <= o["price"]) else "any"
                     if is_limit_blocked(r, meta["limit_pct"], "buy", timing=buy_timing, prev_close=prev_close):
                         continue
                     stop = o.get("stop")
@@ -465,7 +503,7 @@ def _run_one_day(
                         continue
                     a["cash"] -= total_cost
                     hold_d = int(max(5, min(25, int(o.get("hold_days", 12)))))
-                    intraday_entry = bool(r["o"] > o["price"])
+                    intraday_entry = False if t == "open_buy" else bool(r["o"] > o["price"])
                     a["positions"][code] = {
                         "name": meta["name"],
                         "limit_pct": int(meta["limit_pct"]),
@@ -479,6 +517,7 @@ def _run_one_day(
                         "stop": round(float(stop), 3) if stop is not None else None,
                         "init_stop": round(float(stop), 3) if stop is not None else None,
                         "protected_1r": False,
+                        "pending_exit": None,
                         "intraday_entry": intraday_entry,
                         "qfq_factor": 1.0,
                         "applied_adj": [],
@@ -544,8 +583,16 @@ def _run_one_day(
             if pid and pid not in exec_plan_ids:
                 exec_plan_ids.append(pid)
 
-        # ---------- 2. Daily exit checks (NO lookahead on 1R) ----------
+        # ---------- 2. Daily exit checks (NO lookahead on 1R; benchmark-day hold count, FIX-10) ----------
+        bench_idx_map = {d: i for i, d in enumerate(bench_dates)}
         for code, pos in list(a["positions"].items()):
+            ent_d = pos.get("entry_date")
+            if ent_d in bench_idx_map and today in bench_idx_map:
+                pos["days"] = max(0, bench_idx_map[today] - bench_idx_map[ent_d])
+            elif ent_d != today:
+                pos["days"] = int(pos.get("days", 0)) + 1
+            else:
+                pos["days"] = 0
             if code not in data:
                 continue
             bar_idx, r = bar_at(data[code], today)
@@ -554,7 +601,6 @@ def _run_one_day(
             prev_close = data[code][bar_idx - 1]["c"] if (bar_idx is not None and bar_idx > 0) else None
             meta = _get_meta(code, uni, pos)
             qf = float(pos.get("qfq_factor", 1.0)) or 1.0
-            pos["days"] = int(pos.get("days", 0)) + 1
             pos["last_close"] = round(r["c"], 3)
             if not is_bar_tradable(r):
                 continue
@@ -562,6 +608,8 @@ def _run_one_day(
             if pos.get("entry_date") == today:
                 hi_ref = r["c"] if pos.get("intraday_entry") else r["h"]
                 pos["highest"] = round(max(float(pos.get("highest", pos["cost"])), hi_ref), 4)
+                continue
+            if pos.get("pending_exit"):
                 continue
 
             # (a) First check stop-loss active at start of day (from prior close)
@@ -587,25 +635,9 @@ def _run_one_day(
                 del a["positions"][code]
                 continue
 
-            # (b) Adaptive holding period expiration -> close sell
-            if pos["days"] >= int(pos.get("hold", 12)) and not is_limit_blocked(r, meta["limit_pct"], "sell", timing="close", prev_close=prev_close):
-                sh = pos["shares"]
-                fill = r["c"] * (1.0 - slip)
-                settle_px = fill / qf
-                gross = sh * settle_px
-                fee = calc_sell_fee(gross, today)
-                net_proceeds = gross - fee
-                cost_basis = (pos["cost"] / qf) * sh
-                pnl = net_proceeds - (cost_basis + pos.get("entry_fee", 0.0))
-                a["cash"] += net_proceeds
-                executed.append({
-                    "date": today, "code": code, "name": meta["name"], "side": "sell",
-                    "shares": sh, "price": round(settle_px, 3), "gross": round(gross, 2),
-                    "fee": round(fee, 2), "amount": round(net_proceeds, 2),
-                    "pnl": round(pnl, 2), "note": f"自适应持有到期({pos.get('hold', 12)}日)", "type": "close_sell",
-                })
-                _update_consec(pnl)
-                del a["positions"][code]
+            # (b) Adaptive holding period expiration -> queue for next trading day OPEN (aligned with backtest.py, FIX-10)
+            if pos["days"] >= int(pos.get("hold", 12)):
+                pos["pending_exit"] = "TIME_EXPIRY"
                 continue
 
             # (c) Time stop (if configured)

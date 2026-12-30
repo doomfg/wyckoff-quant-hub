@@ -11,6 +11,7 @@ import numpy as np
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
+from research.wyckoff_v6.backtest import simulate_portfolio
 from research.wyckoff_v6.data_loader import load_panel
 from research.wyckoff_v6.fsm import run_fsm_and_signals
 from research.wyckoff_v6.indicators import compute_indicators
@@ -57,7 +58,24 @@ def main() -> int:
         print(f"  {sk:18s}: {n:6d} events in prefix <= {cutoff}")
         assert n > 0 or sk == "M1c_FSM_LPS", f"Unexpected zero events for {sk}"
 
-    print(f"[PASS] All {checked} indicator & FSM arrays are strictly causal (zero lookahead)!", flush=True)
+    # Simulator truncation invariance (both moo and limit_1005 entry modes, FIX-10/11)
+    for em in ("moo", "limit_1005"):
+        res_fl = simulate_portfolio(
+            p_full, ind_full, sig_full, sig_full["M0a_V5"], p_full.mask_hs300_excl45,
+            start_date="2019-01-01", max_pos=5, adaptive_base=12.0,
+            regime_scale_below_ma60=0.5, slippage_bps=10.0, breakeven_buf=1.004,
+            entry_mode=em,
+        )
+        res_tr = simulate_portfolio(
+            p_trunc, ind_trunc, sig_trunc, sig_trunc["M0a_V5"], p_trunc.mask_hs300_excl45,
+            start_date="2019-01-01", max_pos=5, adaptive_base=12.0,
+            regime_scale_below_ma60=0.5, slippage_bps=10.0, breakeven_buf=1.004,
+            entry_mode=em,
+        )
+        np.testing.assert_allclose(res_tr["nav"], res_fl["nav"][:k], rtol=1e-10, atol=1e-8)
+        print(f"  [PASS] simulate_portfolio truncation invariance ({em})")
+
+    print(f"[PASS] All {checked} indicator & FSM arrays + simulator modes are strictly causal (zero lookahead)!", flush=True)
     return 0
 
 

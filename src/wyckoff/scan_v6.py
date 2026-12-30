@@ -602,8 +602,8 @@ def scan(target_date: str | None = None) -> dict[str, Any]:
                 **gp,
             })
 
-    # Rank signals: B1 first, then highest score (vr + 0.5*RS_Down*100)
-    signals.sort(key=lambda x: (0 if "B1" in x["signal"] else 1, -x["score"]))
+    # Rank signals purely by score (aligned with backtest.py; no forced B1 top-ranking)
+    signals.sort(key=lambda x: (-x["score"], x["code"]))
     vetoed_signals.sort(key=lambda x: (0 if x["in_pool45"] else 1, -x["score"]))
     golden_pits.sort(key=lambda x: -x["vr"])
     # Prioritize Pool45 stocks in shadows, then highest volume ratio
