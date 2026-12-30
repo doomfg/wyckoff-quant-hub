@@ -22,6 +22,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+from src.common.json_utils import dump_json, should_update_latest
 from src.common.market_data import read_csv_bars, universe_map
 from src.common.tz import sh_timestamp
 
@@ -264,9 +265,10 @@ def run(target_date: str | None = None) -> dict[str, Any]:
         "items": dict(sorted(items.items())),
     }
     with open(OUT_DIR / f"{dt}.json", "w", encoding="utf-8") as fp:
-        json.dump(payload, fp, ensure_ascii=False, indent=2)
-    with open(OUT_DIR / "latest.json", "w", encoding="utf-8") as fp:
-        json.dump(payload, fp, ensure_ascii=False, indent=2)
+        dump_json(payload, fp, ensure_ascii=False, indent=2)
+    if should_update_latest(OUT_DIR / "latest.json", dt, target_date):
+        with open(OUT_DIR / "latest.json", "w", encoding="utf-8") as fp:
+            dump_json(payload, fp, ensure_ascii=False, indent=2)
 
     print(
         f"[intraday_audit] {dt} | audited={len(items)}/{len(targets)} | "

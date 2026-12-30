@@ -22,6 +22,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+from src.common.json_utils import dump_json, should_update_latest
 from src.common.market_data import benchmark_code, load_status, load_universe, read_csv_bars
 from src.common.tz import sh_timestamp
 
@@ -246,7 +247,7 @@ def compute_rs_60(rows: list[dict[str, Any]], idx: int, bench_ret_map: dict[str,
     rs_down = (sum(dn_ex) / len(dn_ex)) if len(dn_ex) >= 5 else None
     rs_up = (sum(up_ex) / len(up_ex)) if len(up_ex) >= 5 else None
     if rs_down is None and rs_up is None:
-        return None, None, True
+        return None, None, False
     ok = (rs_down is not None and rs_down >= 0.0) or (rs_up is not None and rs_up >= 0.0)
     return rs_down, rs_up, ok
 
@@ -435,6 +436,8 @@ def scan(target_date: str | None = None) -> dict[str, Any]:
     status = load_status()
 
     bm_info, bench_ret_map, bench_dates = build_benchmark_regime(bench_code, target_date=target_date)
+    if target_date and target_date not in bench_dates:
+        raise ValueError(f"Target date {target_date} not found in {bench_code} trading calendar")
     canonical = target_date or bm_info.get("date") or status.get("canonical_latest_date")
 
     loaded: dict[str, list[dict[str, Any]]] = {}
@@ -578,6 +581,9 @@ def scan(target_date: str | None = None) -> dict[str, Any]:
     # Prioritize Pool45 stocks in shadows, then highest volume ratio
     shadows.sort(key=lambda x: (0 if x["in_pool45"] else 1, -x["vr"]))
 
+    if len(stocks) >= 10 and scanned / len(stocks) < 0.90:
+        raise RuntimeError(f"Scan coverage too low: {scanned}/{len(stocks)} (<90%)")
+
     slot_scale = float(bm_info.get("regime_slot_scale", 1.0))
     payload = {
         "version": "v6",
@@ -601,15 +607,17 @@ def scan(target_date: str | None = None) -> dict[str, Any]:
         "data_updated_at": status.get("updated_at"),
         "baseline_note": (
             "威科夫 v6（方案A）：HS300∪Pool45 共336只 · A/B1起涨点 + DistVeto派发否决 + 60日RS过滤 + "
-            "HS300<MA60降半仓 + adaptive_12自适应周期(5-25日)。HS300_excl45 样本外(2019-2026, 10bps)："
-            "CAGR +19.56% / MaxDD -18.4% / Sharpe 1.27（对比现役v5 +15.28% / -31.5% / 0.76）。"
+            "HS300<MA60降半仓 + adaptive_12自适应周期(5-25日)。注：历史报告中 +19.56% / MaxDD -18.4% / Sharpe 1.27 "
+            "属于固定10日方案 V61_DistVeto_f10_soft05_RS（静态2026成分股池，同期等权池 +19.84%，超额 -0.28%，含幸存者偏差）；"
+            "现役 adaptive_12(5-25日) 待接入点时成分股与修复 DistVeto 后重跑校准。"
         ),
     }
 
     with open(SCANS_DIR / f"{canonical}.json", "w", encoding="utf-8") as fp:
-        json.dump(payload, fp, ensure_ascii=False, indent=2)
-    with open(SCANS_DIR / "latest.json", "w", encoding="utf-8") as fp:
-        json.dump(payload, fp, ensure_ascii=False, indent=2)
+        dump_json(payload, fp, ensure_ascii=False, indent=2)
+    if should_update_latest(SCANS_DIR / "latest.json", canonical, target_date):
+        with open(SCANS_DIR / "latest.json", "w", encoding="utf-8") as fp:
+            dump_json(payload, fp, ensure_ascii=False, indent=2)
 
     print(
         f"[scan_v6] {canonical} | scanned={scanned}/{len(stocks)} | "

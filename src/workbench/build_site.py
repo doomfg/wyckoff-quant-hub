@@ -12,6 +12,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
+from src.common.json_utils import dump_json
 from src.common.market_data import load_status
 from src.common.tz import sh_timestamp
 
@@ -63,7 +64,7 @@ def build() -> dict[str, Any]:
             dt = obj["date"]
             bm_dates.append(dt)
             with open(DOCS_DATA / "bottom" / f"{dt}.json", "w", encoding="utf-8") as fp:
-                json.dump(obj, fp, ensure_ascii=False)
+                dump_json(obj, fp, ensure_ascii=False)
             dims = obj.get("dimensions") or {}
             bm_history.append({
                 "date": dt,
@@ -81,7 +82,7 @@ def build() -> dict[str, Any]:
             bm_latest = obj
     bm_dates = sorted(set(bm_dates), reverse=True)
     with open(DOCS_DATA / "bottom_history.json", "w", encoding="utf-8") as fp:
-        json.dump(bm_history, fp, ensure_ascii=False)
+        dump_json(bm_history, fp, ensure_ascii=False)
 
     # 2. High-Dividend Tech Watchlist
     wl_dir = DATA_ROOT / "watchlist"
@@ -95,7 +96,7 @@ def build() -> dict[str, Any]:
             dt = obj["date"]
             wl_dates.append(dt)
             with open(DOCS_DATA / "watchlist" / f"{dt}.json", "w", encoding="utf-8") as fp:
-                json.dump(obj, fp, ensure_ascii=False)
+                dump_json(obj, fp, ensure_ascii=False)
             wl_latest = obj
     wl_dates = sorted(set(wl_dates), reverse=True)
 
@@ -163,7 +164,7 @@ def build() -> dict[str, Any]:
             "intraday_audit": ia,
         }
         with open(DOCS_DATA / "wyckoff" / f"{dt}.json", "w", encoding="utf-8") as fp:
-            json.dump(bundle, fp, ensure_ascii=False)
+            dump_json(bundle, fp, ensure_ascii=False)
         if not wy_latest:
             wy_latest = bundle
     # Ensure paper_state and intraday_audit are attached to latest view even if dates differ slightly
@@ -173,7 +174,7 @@ def build() -> dict[str, Any]:
         wy_latest["intraday_audit"] = ia_latest
 
     with open(DOCS_DATA / "wyckoff_nav.json", "w", encoding="utf-8") as fp:
-        json.dump({
+        dump_json({
             "nav_history": nav_rows,
             "paper_state": paper_state,
             "trades": trades_rev,
@@ -192,7 +193,7 @@ def build() -> dict[str, Any]:
             dt = obj["date"]
             liq_dates.append(dt)
             with open(DOCS_DATA / "liquidity" / f"{dt}.json", "w", encoding="utf-8") as fp:
-                json.dump(obj, fp, ensure_ascii=False)
+                dump_json(obj, fp, ensure_ascii=False)
             liq_latest = obj
         if liq_latest is None:
             liq_latest = _read_json(liq_dir / "latest.json")
@@ -201,7 +202,7 @@ def build() -> dict[str, Any]:
     cn_hist = _read_json(liq_dir / "cn_history.json") or []
     liq_history = {"us": us_hist, "cn": cn_hist}
     with open(DOCS_DATA / "liquidity_history.json", "w", encoding="utf-8") as fp:
-        json.dump(liq_history, fp, ensure_ascii=False)
+        dump_json(liq_history, fp, ensure_ascii=False)
 
     all_dates = sorted(set(bm_dates) | set(wl_dates) | set(wy_dates) | set(liq_dates), reverse=True)
     market_status = load_status()
@@ -244,7 +245,7 @@ def build() -> dict[str, Any]:
         },
     }
     with open(DOCS_DATA / "manifest.json", "w", encoding="utf-8") as fp:
-        json.dump(manifest, fp, ensure_ascii=False, indent=2)
+        dump_json(manifest, fp, ensure_ascii=False, indent=2)
 
     latest = {
         "manifest": manifest,
@@ -262,7 +263,7 @@ def build() -> dict[str, Any]:
         "liquidity_history": liq_history,
     }
     with open(DOCS_DATA / "latest.json", "w", encoding="utf-8") as fp:
-        json.dump(latest, fp, ensure_ascii=False)
+        dump_json(latest, fp, ensure_ascii=False)
 
     print(
         f"[build_site] built docs/data/ | dates: bottom={len(bm_dates)} "

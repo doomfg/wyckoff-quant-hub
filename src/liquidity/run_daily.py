@@ -11,6 +11,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+from src.common.json_utils import dump_json
 from src.common.tz import sh_timestamp, sh_today_str
 from src.liquidity import cn_liquidity, us_liquidity
 
@@ -60,9 +61,9 @@ def run() -> dict[str, Any]:
         },
     }
     with open(OUT_DIR / f"{today_s}.json", "w", encoding="utf-8") as fp:
-        json.dump(merged, fp, ensure_ascii=False, indent=2)
+        dump_json(merged, fp, ensure_ascii=False, indent=2)
     with open(OUT_DIR / "latest.json", "w", encoding="utf-8") as fp:
-        json.dump(merged, fp, ensure_ascii=False, indent=2)
+        dump_json(merged, fp, ensure_ascii=False, indent=2)
     print(
         f"[liquidity] {today_s} | US={us.get('overall_label', '-')} ({merged['data_health']['us_ok']}/{merged['data_health']['us_total']}) "
         f"| CN={cn.get('overall_label', '-')} ({merged['data_health']['cn_ok']}/{merged['data_health']['cn_total']})"
