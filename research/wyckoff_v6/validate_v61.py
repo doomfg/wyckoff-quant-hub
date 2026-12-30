@@ -294,6 +294,18 @@ def main() -> int:
         slippage_bps=10.0, adaptive_base=12.0, regime_scale_below_ma60=0.5,
         breakeven_buf=1.004, entry_mode="limit_1005",
     )
+    prod_exact_moo_19_26 = simulate_portfolio(
+        panel, ind, sig, v5_dv_rs, panel.mask_hs300_excl45,
+        start_date="2019-01-01", end_date="2026-12-31", max_pos=5, exit_mode="fixed_1r",
+        slippage_bps=10.0, adaptive_base=12.0, regime_scale_below_ma60=0.5,
+        breakeven_buf=1.004, entry_mode="moo",
+    )
+    prod_exact_lim_19_26 = simulate_portfolio(
+        panel, ind, sig, v5_dv_rs, panel.mask_hs300_excl45,
+        start_date="2019-01-01", end_date="2026-12-31", max_pos=5, exit_mode="fixed_1r",
+        slippage_bps=10.0, adaptive_base=12.0, regime_scale_below_ma60=0.5,
+        breakeven_buf=1.004, entry_mode="limit_1005",
+    )
     hold_sensitivity: list[dict[str, Any]] = []
     for label, h_int, a_base in [
         ("8d", 8, None), ("9d", 9, None), ("10d", 10, None), ("11d", 11, None),
@@ -338,6 +350,8 @@ def main() -> int:
         "prod_exact": {
             "V6_PROD_EXACT_MOO": prod_exact_moo["metrics"],
             "V6_PROD_EXACT_LIMIT1005": prod_exact_lim["metrics"],
+            "V6_PROD_EXACT_MOO_19_26": prod_exact_moo_19_26["metrics"],
+            "V6_PROD_EXACT_LIMIT1005_19_26": prod_exact_lim_19_26["metrics"],
         },
         "hold_sensitivity_8_14": hold_sensitivity,
         "multi_start_stability": multi_start,
@@ -427,6 +441,52 @@ def main() -> int:
             f"{s20['cagr_pct']:+.2f}%/{s20['max_dd_pct']:.1f}%/Sh {s20['sharpe']:.2f} | {d5_txt} |"
         )
     md_lines.append("")
+    # 6.6 Exact Production Spec (V6_PROD_EXACT), Hold Sensitivity, Multi-Start & Nested WF / DSR
+    md_lines.append("### 6.6 精确生产规格（`V6_PROD_EXACT`）、逐日周期敏感性与严格嵌套 Walk-Forward / DSR")
+    md_lines.append("| 精确生产规格 | 区间 | CAGR | 超额 HS300 | 超额等权 | MaxDD | Sharpe | Calmar | 笔数 | WR | PF | 仓位% |")
+    md_lines.append("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    for k_name, span_lbl in [
+        ("V6_PROD_EXACT_MOO", "2015–2026"),
+        ("V6_PROD_EXACT_LIMIT1005", "2015–2026"),
+        ("V6_PROD_EXACT_MOO_19_26", "2019–2026"),
+        ("V6_PROD_EXACT_LIMIT1005_19_26", "2019–2026"),
+    ]:
+        pm = payload["prod_exact"][k_name]
+        md_lines.append(
+            f"| `{k_name}` | {span_lbl} | {pm['cagr_pct']:+.2f}% | {pm['excess_hs300_pct']:+.2f}% | "
+            f"{pm['excess_ew_pct']:+.2f}% | {pm['max_dd_pct']:.1f}% | {pm['sharpe']:.2f} | {pm['calmar']:.2f} | "
+            f"{pm['trades']} | {pm['wr_pct']:.1f}% | {pm['pf']:.2f} | {pm['exposure_pct']:.1f}% |"
+        )
+    md_lines.append("")
+
+    md_lines.append("**逐日持有周期敏感性（`V5 + DistVeto + RS + soft05 + MOO`，`10bps`，`breakeven_buf=1.004`）**")
+    md_lines.append("| 周期 | CAGR | 超额等权 | MaxDD | Sharpe | 笔数 | WR | PF | 均持仓日 |")
+    md_lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    for hs in hold_sensitivity:
+        hm = hs["s10"]
+        md_lines.append(
+            f"| `{hs['horizon']}` | {hm['cagr_pct']:+.2f}% | {hm['excess_ew_pct']:+.2f}% | {hm['max_dd_pct']:.1f}% | "
+            f"{hm['sharpe']:.2f} | {hm['trades']} | {hm['wr_pct']:.1f}% | {hm['pf']:.2f} | {hm['avg_hold_d']:.1f} |"
+        )
+    md_lines.append("")
+
+    ms_cagrs = [x["metrics"]["cagr_pct"] for x in multi_start]
+    ms_shs = [x["metrics"]["sharpe"] for x in multi_start]
+    md_lines.append(
+        f"**多起始日槽位稳定性（offset 0..4）**：CAGR 区间 `{min(ms_cagrs):+.2f}% ~ {max(ms_cagrs):+.2f}%`，"
+        f"Sharpe 区间 `{min(ms_shs):.2f} ~ {max(ms_shs):.2f}`。"
+    )
+    fold_desc = " / ".join(
+        f"{f['start'][:4]}-{f['end'][:4]} 选 `{f['selected_hold']}d` (OOS {f['oos_metrics']['cagr_pct']:+.1f}%/Sh {f['oos_metrics']['sharpe']:.2f})"
+        for f in nested_wf["folds"]
+    )
+    dsr_m = nested_wf["dsr"]
+    md_lines.append(
+        f"**严格嵌套 Walk-Forward（候选 {nested_wf['hold_candidates']}）**：{fold_desc}；"
+        f"拼接 OOS **DSR = `{dsr_m['dsr_prob']:.4f}`**（年化 SR `{dsr_m['sr_ann']:.2f}` vs 门槛 SR₀ `{dsr_m['sr0_ann']:.2f}`，`n_trials={int(dsr_m['n_trials'])}`，`n_obs={int(dsr_m['n_obs'])}`）。"
+    )
+    md_lines.append("")
+
     if not getattr(panel, "pit_mode", False):
         md_lines.append("> **幸存者偏差提示（FIX-08）**：当前未检测到 `hs300_pit_membership.csv`，本次运行使用静态成分股掩码，结果含幸存者偏差，请同步参考相对等权池超额收益。")
         md_lines.append("")
@@ -457,6 +517,12 @@ def main() -> int:
     print("=== STRESS (HS300_excl45) ===")
     for label, st in stress.items():
         print(f"  {label}: base10={st['base_10bps']['cagr_pct']:+.2f}% excl601377={st['excl_sh601377_10bps']['cagr_pct']:+.2f}% slip20={st['slip_20bps']['cagr_pct']:+.2f}% drop5_PF={st['drop_top5_trades']['drop_top5']['pf']}")
+    print(f"=== V6_PROD_EXACT (pit_mode={payload['pit_mode']}) ===")
+    for k_name, pm in payload["prod_exact"].items():
+        print(f"  {k_name:29s}: CAGR={pm['cagr_pct']:+6.2f}% ExEW={pm['excess_ew_pct']:+6.2f}% DD={pm['max_dd_pct']:6.1f}% Sh={pm['sharpe']:.2f} PF={pm['pf']:.2f} n={pm['trades']}")
+    print(f"=== NESTED WF DSR ===")
+    print(f"  folds={[(f['start'][:4]+'-'+f['end'][:4], f['selected_hold'], f['oos_metrics']['cagr_pct'], f['oos_metrics']['sharpe']) for f in nested_wf['folds']]}")
+    print(f"  DSR={nested_wf['dsr']}")
     return 0
 
 

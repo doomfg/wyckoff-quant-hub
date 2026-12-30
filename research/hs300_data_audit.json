@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29 16:10:39",
+  "generated_at": "2026-12-30 21:56:13",
   "adjust": "hfq",
   "source": "ak.stock_zh_a_hist_tx (adjust='hfq'), bj fallback sina",
   "columns": [
@@ -20,83 +20,82 @@
   "failed_count": 0,
   "failed": [],
   "status_counts": {
-    "cached": 335,
-    "fetched_hfq": 1
+    "fetched_hfq": 336
   },
-  "median_rows": 2819,
-  "min_rows": 68,
-  "max_rows": 2913,
+  "median_rows": 2821,
+  "min_rows": 70,
+  "max_rows": 2915,
   "earliest_first_date": "2015-01-05",
-  "latest_last_date": "2026-12-28",
+  "latest_last_date": "2026-12-30",
   "non_positive_price_count": 0,
   "distortion_gt3_extreme_days_count": 1,
   "distorted_samples": [
     {
       "code": "sh601377",
       "name": "兴业证券",
-      "rows": 2895,
+      "rows": 2897,
       "first": "2015-01-05",
-      "last": "2026-12-28",
+      "last": "2026-12-30",
       "min_low": 6.8,
       "extreme_days": 5,
-      "recent_median_vwap": 5.16
+      "recent_median_vwap": 5.15
     }
   ],
   "board_recent_vwap_check": {
     "创业板": {
       "count": 47,
-      "min": 8.92,
-      "median": 56.89,
-      "max": 417.63
+      "min": 8.93,
+      "median": 57.34,
+      "max": 415.46
     },
     "北交所": {
       "count": 1,
-      "min": 94.4,
-      "median": 94.4,
-      "max": 94.4
+      "min": 95.61,
+      "median": 95.61,
+      "max": 95.61
     },
     "沪市主板": {
       "count": 162,
       "min": 1.17,
-      "median": 17.59,
-      "max": 1517.63
+      "median": 17.79,
+      "max": 1524.92
     },
     "深市主板": {
       "count": 88,
       "min": 4.27,
-      "median": 26.53,
-      "max": 543.51
+      "median": 26.48,
+      "max": 539.41
     },
     "科创板": {
       "count": 38,
-      "min": 3.72,
-      "median": 119.38,
-      "max": 983.25
+      "min": 3.7,
+      "median": 119.11,
+      "max": 951.37
     }
   },
   "short_lt250": [
     {
       "code": "bj920298",
       "name": "腾信精密",
-      "rows": 68,
+      "rows": 70,
       "first": "2026-09-16"
     },
     {
       "code": "sh688836",
       "name": "宇树科技-W",
-      "rows": 88,
+      "rows": 90,
       "first": "2026-08-19"
     },
     {
       "code": "sz001248",
       "name": "华润新能源",
-      "rows": 122,
+      "rows": 124,
       "first": "2026-07-02"
     },
     {
       "code": "sz001399",
       "name": "惠科股份",
-      "rows": 126,
+      "rows": 128,
       "first": "2026-06-26"
     }
   ]

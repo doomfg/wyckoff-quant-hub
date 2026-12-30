@@ -635,9 +635,11 @@ def scan(target_date: str | None = None) -> dict[str, Any]:
         "data_updated_at": status.get("updated_at"),
         "baseline_note": (
             "威科夫 v6（方案A）：HS300∪Pool45 共336只 · A/B1起涨点 + DistVeto派发否决 + 60日RS过滤 + "
-            "HS300<MA60降半仓 + adaptive_12自适应周期(5-25日)。注：历史报告中 +19.56% / MaxDD -18.4% / Sharpe 1.27 "
-            "属于固定10日方案 V61_DistVeto_f10_soft05_RS（静态2026成分股池，同期等权池 +19.84%，超额 -0.28%，含幸存者偏差）；"
-            "现役 adaptive_12(5-25日) 待接入点时成分股与修复 DistVeto 后重跑校准。"
+            "HS300<MA60降半仓 + adaptive_12自适应周期(5-25日)。HS300_excl45 最新重跑(10bps+分日期税费，剔除sh601377，"
+            "pit_mode=false 静态2026成分股池含幸存者偏差)：V6_PROD_EXACT_MOO 2015-2026 +14.47%(超额等权 -2.24%) / "
+            "DD -23.3% / Sh 0.95；2019-2026 +18.69%(超额等权 -0.66%) / DD -23.5% / Sh 1.17。"
+            "LIMIT1005 2015-2026 +14.45%(-2.25%) / DD -22.4% / Sh 0.97；2019-2026 +18.55%(-0.80%) / DD -21.1% / Sh 1.17。"
+            "嵌套WF DSR=0.8100（n_trials=5）。"
         ),
     }
 
