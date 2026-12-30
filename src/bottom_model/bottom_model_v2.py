@@ -231,6 +231,10 @@ def run(strict_date: bool = False) -> int:
         print(f"[SKIP] CSI300 latest date {dstr} != today {today_s} (strict-date mode)")
         return 2
 
+    if (DATA_DIR / f"{dstr}.json").exists() and dstr < today_s:
+        print(f"[SKIP] Refusing to overwrite archived snapshot data/bottom/data_v2/{dstr}.json on {today_s}")
+        return 0
+
     amts = [r["amount"] for r in csi if r["amount"] > 0]
 
     def safe_em(name: str, report: str, size: int) -> list[dict[str, Any]]:

@@ -104,26 +104,44 @@
     const wlStaleOv = (wlH.stale_overrides || []).length;
     const wlWarn = wlApiFail + (wlErrCnt > 0 ? 1 : 0) + (wlStaleOv > 0 ? 1 : 0);
     const liqErrs = Object.keys(liqH.errors || {}).length;
+    const liqUsOk = Number(liqH.us_ok ?? 0);
+    const liqUsTot = Number(liqH.us_total ?? 0);
+    const liqCnOk = Number(liqH.cn_ok ?? 0);
+    const liqCnTot = Number(liqH.cn_total ?? 0);
+    const liqMissing = Math.max(0, liqUsTot - liqUsOk) + Math.max(0, liqCnTot - liqCnOk);
+    const liqDegraded = liqErrs > 0 || liqMissing > 0;
+    const iaH = h.wyckoff_intraday_health || {};
+    const iaFailed = Number(iaH.failed_count || 0);
+    const iaTarget = Number(iaH.target_count || 0);
+    const isCritical =
+      (liqUsTot > 0 && liqUsOk === 0) ||
+      (liqCnTot > 0 && liqCnOk === 0) ||
+      (iaTarget > 0 && iaFailed >= iaTarget) ||
+      (failed > 0 && failed >= Number(h.market_total || 1));
     const wlNote = wlTotal > 0 ? ` | 估值池: ${wlH.quotes_ok ?? 0}/${wlTotal} (ROE ${wlH.cpd_ok ?? 0}, 分红 ${wlH.dividend_ok ?? 0}, 再融资 ${wlH.refi_ok ?? 0}, 威科夫 ${wlH.wyckoff_ok ?? 0})` : '';
-    const liqNote = liqH.us_total || liqH.cn_total ? ` | 流动性: US ${liqH.us_ok ?? 0}/${liqH.us_total ?? 0}, CN ${liqH.cn_ok ?? 0}/${liqH.cn_total ?? 0}` : '';
+    const liqNote = liqUsTot || liqCnTot ? ` | 流动性: US ${liqUsOk}/${liqUsTot}, CN ${liqCnOk}/${liqCnTot}` : '';
+    const iaNote = iaTarget || iaFailed ? ` | 分钟体检: 失败${iaFailed}/${iaTarget}` : '';
     const pill = $('healthPill');
-    if (stale === 0 && failed === 0 && bmWarn === 0 && polWarn === 0 && wlWarn === 0 && liqErrs === 0) {
+    if (stale === 0 && failed === 0 && bmWarn === 0 && polWarn === 0 && wlWarn === 0 && !liqDegraded && iaFailed === 0) {
       pill.className = 'pill pill-ok';
       pill.textContent = `数据健康 · 行情 ${h.market_canonical_date || '-'}`;
-      pill.title = `行情、底部、估值、中美流动性均正常${wlNote}${liqNote}`;
-    } else if (stale === 0 && failed === 0 && bmWarn === 0 && wlWarn === 0 && liqErrs === 0 && polWarn === 1) {
+      pill.title = `行情、底部、估值、中美流动性、分钟体检均正常${wlNote}${liqNote}${iaNote}`;
+    } else if (stale === 0 && failed === 0 && bmWarn === 0 && wlWarn === 0 && !liqDegraded && iaFailed === 0 && polWarn === 1) {
       pill.className = 'pill pill-warn';
       const expN = (pa.expiring_soon || []).length;
       pill.textContent = expN > 0 ? `政策库待复核 · ${expN}条临期` : `政策库超期未复核(${pa.review_age_days ?? '?'}天)`;
-      pill.title = `最近复核: ${pa.last_reviewed_at || '未知'} | 临期条目: ${expN}${wlNote}${liqNote}`;
+      pill.title = `最近复核: ${pa.last_reviewed_at || '未知'} | 临期条目: ${expN}${wlNote}${liqNote}${iaNote}`;
     } else {
-      pill.className = 'pill pill-warn';
+      pill.className = isCritical ? 'pill pill-err' : 'pill pill-warn';
       const extra = [];
       if (wlWarn > 0) extra.push(wlStaleOv > 0 && wlApiFail === 0 && wlErrCnt === 0 ? `待清override${wlStaleOv}` : `估值异常${wlErrCnt || wlApiFail}`);
-      if (liqErrs) extra.push(`流动性异常${liqErrs}`);
-      pill.textContent = `部分降级 · 滞后${stale} 失败${failed} 指标回退${bmWarn}${extra.length ? ' ' + extra.join(' ') : ''}`;
+      if (liqMissing > 0) extra.push(`流动性缺${liqMissing}`);
+      if (liqErrs > 0) extra.push(`流动性异常${liqErrs}`);
+      if (iaFailed > 0) extra.push(`分钟体检失败${iaFailed}`);
+      const prefix = isCritical ? '严重故障' : '部分降级';
+      pill.textContent = `${prefix} · 滞后${stale} 失败${failed} 指标回退${bmWarn}${extra.length ? ' ' + extra.join(' ') : ''}`;
       const details = h.market_stale_details ? JSON.stringify(h.market_stale_details) : '';
-      pill.title = `滞后标的: ${details} | 底部模型状态: ${JSON.stringify(bmH)} | 政策库: ${JSON.stringify(pa)} | 估值健康: ${JSON.stringify(wlH)}${liqNote}`;
+      pill.title = `滞后标的: ${details} | 底部模型状态: ${JSON.stringify(bmH)} | 政策库: ${JSON.stringify(pa)} | 估值健康: ${JSON.stringify(wlH)}${liqNote}${iaNote}`;
     }
     $('footerMeta').textContent = `最近构建：${state.manifest?.generated_at || '-'} (Asia/Shanghai) · 行情最新日：${h.market_canonical_date || '-'}`;
   }

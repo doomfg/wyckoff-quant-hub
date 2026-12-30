@@ -203,6 +203,8 @@ def compute_dist_veto_series(rows: list[dict[str, Any]]) -> list[tuple[bool, int
             if 2 <= t - bc_t <= 12 and c < bc_high * 0.96:
                 dst = D_AR
                 ar_dt = t
+            elif t - bc_t > 12:
+                dst = D_IDLE
         elif dst == D_AR:
             if l < ice:
                 ice = l

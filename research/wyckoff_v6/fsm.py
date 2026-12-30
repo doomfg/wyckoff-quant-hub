@@ -234,6 +234,8 @@ def run_fsm_and_signals(panel: MarketPanel, ind: dict[str, Any]) -> dict[str, An
                 if 2 <= t - bc_t <= 12 and c < bc_high * 0.96:
                     dst = D_AR
                     ar_dt = t
+                elif t - bc_t > 12:
+                    dst = D_IDLE
             elif dst == D_AR:
                 if l < ice:
                     ice = l
@@ -289,7 +291,7 @@ def run_fsm_and_signals(panel: MarketPanel, ind: dict[str, Any]) -> dict[str, An
                     tr_high = H[t - 1, j]
                     creek = tr_high
                     ar_t = t
-                elif t - sc_t > 15 and c < sc_low * 0.96:
+                elif t - sc_t > 15:
                     st = IDLE
 
             elif st == AR_DONE:
