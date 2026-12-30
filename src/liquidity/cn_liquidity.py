@@ -12,10 +12,11 @@
 """
 from __future__ import annotations
 
+import bisect
 import json
+import math
 import re
 import sys
-import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -25,22 +26,32 @@ from bs4 import BeautifulSoup
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-from src.common.json_utils import safe_float
+from src.common.http_utils import http_get_text
+from src.common.json_utils import dump_json, safe_float
 from src.common.tz import sh_timestamp, sh_today, sh_today_str
 
 OUT_DIR = REPO_ROOT / "data" / "liquidity"
 CN_DIR = OUT_DIR / "cn"
 HH_LOAN_PATH = REPO_ROOT / "data" / "bottom" / "household_loan.json"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0"
+MIN_HISTORY_ROWS = 30
 
 
 def _http_get_text(url: str, referer: str = "", timeout: int = 12) -> str:
     headers = {"User-Agent": UA}
     if referer:
         headers["Referer"] = referer
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read().decode("utf-8", "ignore")
+    return http_get_text(url, headers=headers, timeout=timeout, retries=3)
+
+
+def _lookup_le(series_map: dict[str, float], sorted_dates: list[str], dt: str) -> float | None:
+    """Return latest value with date <= dt using binary search."""
+    if not sorted_dates:
+        return None
+    idx = bisect.bisect_right(sorted_dates, dt) - 1
+    if idx < 0:
+        return None
+    return series_map.get(sorted_dates[idx])
 
 
 def detect_calendar_disturbance(d: date) -> list[str]:
@@ -113,18 +124,80 @@ def fetch_pboc_omo(limit: int = 8) -> dict[str, Any]:
     }
 
 
+def _normalize_close_series(rows: list[tuple[str, float]]) -> list[tuple[str, float]]:
+    dedup: dict[str, float] = {}
+    for dt, val in rows:
+        if not dt:
+            continue
+        fv = safe_float(val)
+        if fv is not None and fv > 0:
+            dedup[str(dt)[:10]] = fv
+    return sorted(dedup.items())
+
+
 def _fetch_tx_kline_close(sym: str, count: int = 120) -> list[tuple[str, float]]:
-    url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{count},"
+    url = f"https://web.ifzq.gtimg.cn/appstock/app/kline/kline?param={sym},day,,,{count}"
     d = json.loads(_http_get_text(url, referer="https://gu.qq.com/", timeout=10))
-    arr = d.get("data", {}).get(sym, {}).get("day") or []
-    out = []
+    arr = (d.get("data") or {}).get(sym, {}).get("day") or []
+    out: list[tuple[str, float]] = []
     for r in arr:
         if len(r) >= 3:
-            try:
-                out.append((str(r[0])[:10], float(r[2])))
-            except ValueError:
-                continue
-    return out
+            fv = safe_float(r[2])
+            if fv is not None and fv > 0:
+                out.append((str(r[0])[:10], fv))
+    return _normalize_close_series(out)
+
+
+def _fetch_em_kline_close(sym: str, count: int = 180) -> list[tuple[str, float]]:
+    code = sym[2:] if sym.startswith(("sh", "sz")) else sym
+    market = "1" if sym.startswith("sh") else "0"
+    url = (
+        f"https://push2his.eastmoney.com/api/qt/stock/kline/get?"
+        f"secid={market}.{code}&fields1=f1,f2&fields2=f51,f53&klt=101&fqt=0&end=20500101&lmt={count}"
+    )
+    d = json.loads(_http_get_text(url, referer="https://quote.eastmoney.com/", timeout=10))
+    klines = ((d.get("data") or {}).get("klines")) or []
+    out: list[tuple[str, float]] = []
+    for ln in klines:
+        parts = str(ln).split(",")
+        if len(parts) >= 2:
+            fv = safe_float(parts[1])
+            if fv is not None and fv > 0:
+                out.append((parts[0][:10], fv))
+    return _normalize_close_series(out)
+
+
+def _fetch_sina_kline_close(sym: str, count: int = 180) -> list[tuple[str, float]]:
+    url = (
+        f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+        f"CN_MarketData.getKLineData?symbol={sym}&scale=240&ma=no&datalen={count}"
+    )
+    arr = json.loads(_http_get_text(url, referer="https://finance.sina.com.cn/", timeout=10))
+    out: list[tuple[str, float]] = []
+    if isinstance(arr, list):
+        for r in arr:
+            if isinstance(r, dict):
+                fv = safe_float(r.get("close"))
+                dt = str(r.get("day") or "")[:10]
+                if dt and fv is not None and fv > 0:
+                    out.append((dt, fv))
+    return _normalize_close_series(out)
+
+
+def _fetch_sse_gc_close(sym: str, count: int = 180) -> list[tuple[str, float]]:
+    """Fetch unadjusted SSE repo close series with fallback chain: Tencent -> Eastmoney -> Sina."""
+    last_err: Exception | None = None
+    for fetcher in (_fetch_tx_kline_close, _fetch_em_kline_close, _fetch_sina_kline_close):
+        try:
+            rows = fetcher(sym, count=count)
+            if rows:
+                return rows
+        except Exception as e:
+            last_err = e
+            continue
+    if last_err is not None:
+        raise last_err
+    return []
 
 
 def _status_high_bad(val: float | None, warn_th: float, alert_th: float) -> str:
@@ -312,12 +385,12 @@ def run() -> dict[str, Any]:
     if dr007 is None and fdr007 is not None:
         dr007, dr001, dr_date = fdr007, fdr001, repo_date
 
-    # L3: Exchange GC001 / GC007
+    # L3: Exchange GC001 / GC007 (Tencent unadjusted -> Eastmoney -> Sina)
     gc001_s: list[tuple[str, float]] = []
     gc007_s: list[tuple[str, float]] = []
     try:
-        gc001_s = _fetch_tx_kline_close("sh204001", count=180)
-        gc007_s = _fetch_tx_kline_close("sh204007", count=180)
+        gc001_s = _fetch_sse_gc_close("sh204001", count=180)
+        gc007_s = _fetch_sse_gc_close("sh204007", count=180)
         health["sse_gc"] = "ok" if gc007_s else "empty"
     except Exception as e:
         health["sse_gc"] = f"err:{type(e).__name__}"
@@ -371,13 +444,14 @@ def run() -> dict[str, Any]:
     hh_month = hh_val = None
     if HH_LOAN_PATH.exists():
         try:
-            hh = json.load(open(HH_LOAN_PATH, encoding="utf-8"))
+            with open(HH_LOAN_PATH, encoding="utf-8") as fp:
+                hh = json.load(fp)
             raw = hh if isinstance(hh, list) else (hh.get("records") or [])
             recs = []
             for x in raw:
-                v = x.get("increment_yi", x.get("value_yi"))
+                v = safe_float(x.get("ytd_yi", x.get("increment_yi", x.get("value_yi"))))
                 if x.get("status") == "ok" and v is not None:
-                    recs.append((str(x["month"]), float(v)))
+                    recs.append((str(x["month"]), v))
             if recs:
                 recs.sort()
                 hh_month, hh_val = recs[-1]
@@ -385,9 +459,12 @@ def run() -> dict[str, Any]:
         except Exception as e:
             health["household_loan"] = f"err:{type(e).__name__}"
 
-    # Cross-border CN-US 10Y yield spread
+    # Cross-border CN-US 10Y yield spread (independent latest lookup to avoid US timezone lag wiping spread)
     yield_map: dict[str, dict[str, float | None]] = {}
-    cn_us_date = cn10y = cn2y = cn_slope = us10y = cn_us_bp = None
+    cn10y_map: dict[str, float] = {}
+    us10y_map: dict[str, float] = {}
+    cn_us_date = cn10y_date = us10y_date = None
+    cn10y = cn2y = cn_slope = us10y = cn_us_bp = None
     try:
         s_dt = (today - timedelta(days=270)).strftime("%Y%m%d")
         df = ak.bond_zh_us_yield_em(start_date=s_dt)
@@ -395,29 +472,64 @@ def run() -> dict[str, Any]:
             df = df.sort_values("日期")
             for _, r in df.iterrows():
                 dt = str(r["日期"])[:10]
-                c10 = float(r["中国国债收益率10年"]) if r["中国国债收益率10年"] == r["中国国债收益率10年"] else None
-                c2 = float(r["中国国债收益率2年"]) if r["中国国债收益率2年"] == r["中国国债收益率2年"] else None
-                u10 = float(r["美国国债收益率10年"]) if r["美国国债收益率10年"] == r["美国国债收益率10年"] else None
+                c10 = safe_float(r["中国国债收益率10年"])
+                c2 = safe_float(r["中国国债收益率2年"])
+                u10 = safe_float(r["美国国债收益率10年"])
                 yield_map[dt] = {"cn10y": c10, "cn2y": c2, "us10y": u10}
+                if c10 is not None:
+                    cn10y_map[dt] = c10
+                if u10 is not None:
+                    us10y_map[dt] = u10
             for dt in sorted(yield_map.keys(), reverse=True):
-                if yield_map[dt]["cn10y"] is not None:
-                    cn_us_date = dt
-                    cn10y = yield_map[dt]["cn10y"]
-                    cn2y = yield_map[dt]["cn2y"]
-                    us10y = yield_map[dt]["us10y"]
+                row_y = yield_map[dt]
+                if cn10y is None and row_y["cn10y"] is not None:
+                    cn10y_date = dt
+                    cn10y = row_y["cn10y"]
+                if cn2y is None and row_y["cn2y"] is not None:
+                    cn2y = row_y["cn2y"]
+                if us10y is None and row_y["us10y"] is not None:
+                    us10y_date = dt
+                    us10y = row_y["us10y"]
+                if cn10y is not None and cn2y is not None and us10y is not None:
                     break
+            cn_us_date = cn10y_date or us10y_date
             if cn10y is not None and cn2y is not None:
                 cn_slope = (cn10y - cn2y) * 100.0
             if cn10y is not None and us10y is not None:
                 cn_us_bp = (cn10y - us10y) * 100.0
-        health["cn_us_yield"] = "ok" if cn10y is not None else "empty"
+        health["cn_us_yield"] = "ok" if (cn10y is not None and cn_us_bp is not None) else ("empty" if cn10y is None else "partial")
     except Exception as e:
         health["cn_us_yield"] = f"err:{type(e).__name__}"
 
-    # Spreads & status checks
-    anchor = omo.get("latest_7d_rate") or omo.get("latest_on_rate")
-    anchor_name = "7天逆回购" if omo.get("latest_7d_rate") is not None else ("隔夜逆回购" if omo.get("latest_on_rate") is not None else "政策锚")
-    dr_dev_bp = (dr007 - anchor) * 100.0 if (dr007 is not None and anchor is not None) else None
+    # Core failure guard: never overwrite good snapshots/history on total/core outage
+    ok_cnt = sum(1 for v in health.values() if v == "ok")
+    if ok_cnt == 0 or (dr007 is None and not repo_hist):
+        raise RuntimeError(
+            f"CN liquidity core sources unavailable (ok={ok_cnt}/{len(health)}, dr007={dr007}, repo_rows={len(repo_hist)})"
+        )
+
+    # Spreads & status checks (align DR tenor with policy anchor tenor!)
+    if omo.get("latest_7d_rate") is not None:
+        anchor = omo.get("latest_7d_rate")
+        anchor_name = "7天逆回购"
+        anchor_tenor = "7d"
+    elif omo.get("latest_on_rate") is not None:
+        anchor = omo.get("latest_on_rate")
+        anchor_name = "隔夜逆回购"
+        anchor_tenor = "on"
+    else:
+        anchor = None
+        anchor_name = "政策锚"
+        anchor_tenor = None
+
+    if anchor_tenor == "on" and dr001 is not None:
+        dr_ref = dr001
+        dr_ref_name = "DR001"
+    else:
+        dr_ref = dr007
+        dr_ref_name = "DR007"
+
+    dr_dev_bp = (dr_ref - anchor) * 100.0 if (dr_ref is not None and anchor is not None) else None
     r_dr_bp = (fr007 - fdr007) * 100.0 if (fr007 is not None and fdr007 is not None) else None
     gc_dr_bp = (gc007 - dr007) * 100.0 if (gc007 is not None and dr007 is not None) else None
     ncd_dr_bp = (ncd_1y - dr007) * 100.0 if (ncd_1y is not None and dr007 is not None) else None
@@ -426,16 +538,19 @@ def run() -> dict[str, Any]:
     st_rdr = _status_high_bad(r_dr_bp, 15.0, 35.0)
     st_gcdr = _status_high_bad(gc_dr_bp, 30.0, 80.0)
     st_ncd = _status_high_bad(ncd_dr_bp, 35.0, 60.0)
-    overall_status, overall_label = evaluate_cn_stance(dr007, anchor, r_dr_bp, gc_dr_bp)
+    st_cn_us = "ok" if (cn10y is not None and cn_us_bp is not None) else ("warn" if cn10y is not None else "na")
+    overall_status, overall_label = evaluate_cn_stance(dr_ref, anchor, r_dr_bp, gc_dr_bp)
     disturbance_tags = detect_calendar_disturbance(today)
 
-    # Build ~180d history aligned on repo_hist dates
+    # Build ~180d history aligned on repo_hist dates (with _lookup_le for yields)
+    cn10y_dates = sorted(cn10y_map)
+    us10y_dates = sorted(us10y_map)
     history: list[dict[str, Any]] = []
     for dt in sorted(repo_hist.keys())[-180:]:
         rp = repo_hist[dt]
-        y = yield_map.get(dt) or {}
         rdb = ((rp["fr007"] - rp["fdr007"]) * 100.0) if (rp.get("fr007") is not None and rp.get("fdr007") is not None) else None
-        c10, u10 = y.get("cn10y"), y.get("us10y")
+        c10 = _lookup_le(cn10y_map, cn10y_dates, dt)
+        u10 = _lookup_le(us10y_map, us10y_dates, dt)
         history.append({
             "date": dt,
             "fdr007": rp.get("fdr007"),
@@ -458,7 +573,7 @@ def run() -> dict[str, Any]:
 
     summary = f"DR007 {dr007:.2f}%" if dr007 is not None else "DR007 待刷新"
     if dr_dev_bp is not None:
-        summary += f"（相对{anchor_name} {dr_dev_bp:+.0f}bp）"
+        summary += f"（{dr_ref_name}相对{anchor_name} {dr_dev_bp:+.0f}bp）"
     if r_dr_bp is not None:
         summary += f"｜FR007−FDR007 {r_dr_bp:+.0f}bp"
     if gc007 is not None:
@@ -468,6 +583,20 @@ def run() -> dict[str, Any]:
     if disturbance_tags:
         summary += f"。提示：{'、'.join(disturbance_tags)}，单日波动勿误判政策转向。"
 
+    cn_us_val_txt = (
+        f"{cn10y:.2f}% / {cn_us_bp:+.0f}bp" if (cn10y is not None and cn_us_bp is not None)
+        else (f"{cn10y:.2f}% / -" if cn10y is not None else "-")
+    )
+    cn_us_det_parts = []
+    if cn_slope is not None:
+        cn_us_det_parts.append(f"CN 10Y-2Y {cn_slope:+.0f}bp")
+    if us10y is not None:
+        us_tag = f"US10Y {us10y:.2f}%"
+        if us10y_date and cn10y_date and us10y_date != cn10y_date:
+            us_tag += f"({us10y_date})"
+        cn_us_det_parts.append(us_tag)
+    cn_us_detail = " | ".join(cn_us_det_parts) if cn_us_det_parts else "-"
+
     omo_items_txt = " / ".join(f"{x['tenor']} {x['rate']:.2f}% {x['amount_yi']:.0f}亿" if x["rate"] else f"{x['tenor']} {x['amount_yi']:.0f}亿" for x in omo.get("latest_items", []))
     indicators = [
         {"tier": "L1 政策利率", "code": "OMO_RATE", "name": f"央行{anchor_name}利率", "value": f"{anchor:.2f}%" if anchor is not None else "-", "detail": omo_items_txt or "-", "status": "ok" if anchor is not None else "na", "freq": "每交易日", "source": "中国人民银行"},
@@ -475,17 +604,17 @@ def run() -> dict[str, Any]:
         {"tier": "L1 政策利率", "code": "RRR", "name": "存款准备金率(大/中小)", "value": f"{rrr_large:.1f}% / {rrr_small:.1f}%" if (rrr_large is not None and rrr_small is not None) else "-", "detail": f"生效 {rrr_date}" if rrr_date else "-", "status": "ok" if rrr_large is not None else "na", "freq": "按调整", "source": "中国人民银行"},
         {"tier": "L2 央行投放", "code": "OMO_AMT", "name": "公开市场当日操作量", "value": f"{omo['latest_total_yi']:.0f} 亿元" if omo.get("latest_total_yi") is not None else "-", "detail": f"近5次累计 {omo['last5_ops_sum_yi']:.0f} 亿" if omo.get("last5_ops_sum_yi") is not None else "-", "status": "ok" if omo.get("latest_total_yi") is not None else "na", "freq": "每交易日", "source": f"央行 ({omo.get('latest_date') or '-'})"},
         {"tier": "L2 央行投放", "code": "CB_ASSETS", "name": "央行总资产", "value": f"{cb_assets_t:.2f} 万亿" if cb_assets_t is not None else "-", "detail": f"环比 {cb_assets_mom_yi:+.0f} 亿" if cb_assets_mom_yi is not None else "-", "status": "ok" if cb_assets_t is not None else "na", "freq": "月度", "source": f"央行 ({cb_month or '-'})"},
-        {"tier": "L3 货币市场", "code": "DR001_007", "name": "DR001 / DR007（银行间）", "value": f"{dr001:.2f}% / {dr007:.2f}%" if (dr001 is not None and dr007 is not None) else "-", "detail": f"相对政策锚 {dr_dev_bp:+.0f}bp" if dr_dev_bp is not None else "-", "status": st_dr, "freq": "每交易日", "source": f"CFETS ({dr_date or '-'})"},
+        {"tier": "L3 货币市场", "code": "DR001_007", "name": "DR001 / DR007（银行间）", "value": f"{dr001:.2f}% / {dr007:.2f}%" if (dr001 is not None and dr007 is not None) else "-", "detail": f"{dr_ref_name}相对{anchor_name} {dr_dev_bp:+.0f}bp" if dr_dev_bp is not None else "-", "status": st_dr, "freq": "每交易日", "source": f"CFETS ({dr_date or '-'})"},
         {"tier": "L3 货币市场", "code": "R_DR_SP", "name": "FR007 − FDR007 分层利差", "value": f"{r_dr_bp:+.0f} bp" if r_dr_bp is not None else "-", "detail": f"FR007 {fr007:.2f}% vs FDR007 {fdr007:.2f}%" if (fr007 is not None and fdr007 is not None) else "-", "status": st_rdr, "freq": "每交易日", "source": f"CFETS ({repo_date or '-'})"},
         {"tier": "L3 货币市场", "code": "GC001_007", "name": "GC001 / GC007（交易所）", "value": f"{gc001:.2f}% / {gc007:.2f}%" if (gc001 is not None and gc007 is not None) else "-", "detail": f"GC007−DR007 {gc_dr_bp:+.0f}bp" if gc_dr_bp is not None else "-", "status": st_gcdr, "freq": "每交易日", "source": f"上交所 ({gc_date or '-'})"},
         {"tier": "L3 货币市场", "code": "SHIBOR", "name": "Shibor O/N · 1W · 3M", "value": f"{shibor_on:.2f}% / {shibor_1w:.2f}% / {shibor_3m:.2f}%" if (shibor_on is not None and shibor_1w is not None and shibor_3m is not None) else "-", "detail": "银行无担保拆借报价", "status": "ok" if shibor_1w is not None else "na", "freq": "每交易日", "source": f"CFETS ({shibor_date or '-'})"},
         {"tier": "L4 银行负债", "code": "NCD_PROXY", "name": "AAA商行债1Y [代理 NCD]", "value": f"{ncd_1y:.2f}%" if ncd_1y is not None else "-", "detail": f"较DR007利差 {ncd_dr_bp:+.0f}bp" if ncd_dr_bp is not None else "-", "status": st_ncd, "freq": "每交易日", "source": f"中债 ({ncd_date or '-'})"},
         {"tier": "L4 银行负债", "code": "RES_DEP", "name": "其他存款性公司存款(准备金)", "value": f"{res_dep_t:.2f} 万亿" if res_dep_t is not None else "-", "detail": f"环比 {res_dep_mom_yi:+.0f} 亿" if res_dep_mom_yi is not None else "-", "status": "ok" if res_dep_t is not None else "na", "freq": "月度", "source": f"央行 ({cb_month or '-'})"},
-        {"tier": "L5 财政季节", "code": "GOV_DEP", "name": "政府存款 / 发行货币", "value": f"{gov_dep_t:.2f}T / {cic_t:.2f}T" if (gov_dep_t is not None and cic_t is not None) else "-", "detail": f"财政环比 {gov_dep_mom_yi:+.0f}亿(增=抽水)" if gov_dep_mom_yi is not None else "-", "status": "warn" if disturbance_tags else "ok", "freq": "月度+日历", "source": f"央行 ({cb_month or '-'})"},
+        {"tier": "L5 财政季节", "code": "GOV_DEP", "name": "政府存款 / 发行货币", "value": f"{gov_dep_t:.2f}T / {cic_t:.2f}T" if (gov_dep_t is not None and cic_t is not None) else "-", "detail": f"财政环比 {gov_dep_mom_yi:+.0f}亿(增=抽水)" if gov_dep_mom_yi is not None else "-", "status": "warn" if disturbance_tags else ("ok" if gov_dep_t is not None else "na"), "freq": "月度+日历", "source": f"央行 ({cb_month or '-'})"},
         {"tier": "L5 财政季节", "code": "CAL_TAG", "name": "日历技术扰动检测", "value": " / ".join(disturbance_tags) if disturbance_tags else "无特殊窗口", "detail": "税期(15-18日)/月末/季末防误判", "status": "warn" if disturbance_tags else "ok", "freq": "每日", "source": "自动日历"},
         {"tier": "L6 信用传导", "code": "M1_M2", "name": "M1 / M2 同比（剪刀差）", "value": f"{m1_yoy:.1f}% / {m2_yoy:.1f}%" if (m1_yoy is not None and m2_yoy is not None) else "-", "detail": f"M1−M2 = {m1_m2_gap:+.1f}%" if m1_m2_gap is not None else "-", "status": "ok" if m1_yoy is not None else "na", "freq": "月度", "source": f"东财 ({m1_m or '-'})"},
         {"tier": "L6 信用传导", "code": "LOAN", "name": "新增人民币贷款(当月) / 居民中长贷(年内累计)", "value": f"{loan_amt:.0f}亿 / {hh_val:.0f}亿" if (loan_amt is not None and hh_val is not None) else (f"{loan_amt:.0f}亿" if loan_amt is not None else "-"), "detail": f"累计同比 {loan_yoy:+.1f}% ({hh_month or '-'})" if loan_yoy is not None else "-", "status": "ok" if loan_amt is not None else "na", "freq": "月度", "source": f"央行/东财 ({loan_m or '-'})"},
-        {"tier": "L6 跨境锚", "code": "CN_US_10Y", "name": "中债10Y / 中美10Y利差", "value": f"{cn10y:.2f}% / {cn_us_bp:+.0f}bp" if (cn10y is not None and cn_us_bp is not None) else "-", "detail": f"CN 10Y-2Y {cn_slope:+.0f}bp | US10Y {us10y:.2f}%" if (cn_slope is not None and us10y is not None) else "-", "status": "ok" if cn10y is not None else "na", "freq": "每交易日", "source": f"东财 ({cn_us_date or '-'})"},
+        {"tier": "L6 跨境锚", "code": "CN_US_10Y", "name": "中债10Y / 中美10Y利差", "value": cn_us_val_txt, "detail": cn_us_detail, "status": st_cn_us, "freq": "每交易日", "source": f"东财 ({cn_us_date or '-'})"},
     ]
 
     payload = {
@@ -498,6 +627,8 @@ def run() -> dict[str, Any]:
         "summary": summary,
         "key": {
             "omo_anchor": anchor,
+            "anchor_tenor": anchor_tenor,
+            "dr_ref_name": dr_ref_name,
             "dr001": dr001,
             "dr007": dr007,
             "dr_dev_bp": round(dr_dev_bp, 1) if dr_dev_bp is not None else None,
@@ -520,11 +651,18 @@ def run() -> dict[str, Any]:
     }
 
     with open(CN_DIR / f"{today_s}.json", "w", encoding="utf-8") as fp:
-        json.dump(payload, fp, ensure_ascii=False, indent=2)
+        dump_json(payload, fp, ensure_ascii=False, indent=2)
     with open(CN_DIR / "latest.json", "w", encoding="utf-8") as fp:
-        json.dump(payload, fp, ensure_ascii=False, indent=2)
-    with open(OUT_DIR / "cn_history.json", "w", encoding="utf-8") as fp:
-        json.dump(history, fp, ensure_ascii=False)
+        dump_json(payload, fp, ensure_ascii=False, indent=2)
+    hist_path = OUT_DIR / "cn_history.json"
+    if len(history) >= MIN_HISTORY_ROWS or (not hist_path.exists() and len(history) > 0):
+        with open(hist_path, "w", encoding="utf-8") as fp:
+            dump_json(history, fp, ensure_ascii=False)
+    else:
+        print(
+            f"[cn_liquidity] WARN: history rows ({len(history)}) < {MIN_HISTORY_ROWS}; preserving existing cn_history.json",
+            file=sys.stderr,
+        )
 
     print(
         f"[cn_liquidity] {today_s} (data={payload['data_date']}) | {overall_label} | "

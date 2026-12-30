@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import sys
 import time
 import urllib.request
@@ -1414,6 +1415,16 @@ def run(target_date: str | None = None, print_only: bool = False) -> int:
         "paused_items": paused_items,
         "data_health": data_health,
     }
+
+    expected_active = sum(1 for _, st in all_stocks if st == "active")
+    min_required = math.ceil(0.8 * expected_active) if expected_active > 0 else 0
+    if expected_active > 0 and len(items) < min_required:
+        print(
+            f"[watchlist v2.1] ERROR: active coverage {len(items)}/{expected_active} "
+            f"below 80% threshold ({min_required}); preserving existing outputs",
+            file=sys.stderr,
+        )
+        return 1
 
     md = render_markdown(dt, items, paused_items, bench_info, data_health, dual_mode)
     if print_only:

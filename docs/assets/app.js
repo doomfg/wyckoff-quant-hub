@@ -8,15 +8,30 @@
     wyckoff: null,
     liquidity: null,
     liquidityHistory: { us: [], cn: [] },
+    selectedDate: null,
+    loadSeq: 0,
     wyPool: 'all',
     charts: {},
   };
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(Number(n)) ? '-' : Number(n).toFixed(d));
-  const fmtPct = (n) => (n === null || n === undefined ? '-' : `${Number(n) >= 0 ? '+' : ''}${Number(n).toFixed(2)}%`);
-  const fmtMoney = (n) => (n === null || n === undefined ? '-' : Number(n).toLocaleString('zh-CN', { maximumFractionDigits: 0 }));
+  const isFin = (n) => n !== null && n !== undefined && Number.isFinite(Number(n));
+  const fmt = (n, d = 2) => (!isFin(n) ? '-' : Number(n).toFixed(d));
+  const fmtPct = (n) => (!isFin(n) ? '-' : `${Number(n) >= 0 ? '+' : ''}${Number(n).toFixed(2)}%`);
+  const fmtMoney = (n) => (!isFin(n) ? '-' : Number(n).toLocaleString('zh-CN', { maximumFractionDigits: 0 }));
+  const fmtSigned = (n, d = 0, suffix = '') => (!isFin(n) ? '-' : `${Number(n) >= 0 ? '+' : ''}${Number(n).toFixed(d)}${suffix}`);
+
+  function isLatestWyckoffDate() {
+    const latestWy = state.manifest?.latest_dates?.wyckoff;
+    return !state.selectedDate || !latestWy || state.selectedDate === latestWy;
+  }
+
+  function getWyckoffPaperState(wy) {
+    if (wy?.paper_state) return wy.paper_state;
+    if (isLatestWyckoffDate()) return state.wyckoffNav?.paper_state || null;
+    return null;
+  }
 
   async function fetchJson(url) {
     const r = await fetch(`${url}?_=${Date.now()}`);
@@ -148,21 +163,37 @@
 
   function renderKpis() {
     const wy = state.wyckoff;
-    const navState = wy?.paper_state || state.wyckoffNav?.paper_state || {};
-    const sigCnt = wy?.scan?.signals_count ?? 0;
-    const maxPos = navState.max_positions ?? wy?.plan?.max_positions ?? 5;
-    const scale = wy?.scan?.regime_slot_scale ?? navState.regime_slot_scale ?? 1.0;
-    $('kpiWyDate').textContent = wy?.date || '-';
-    $('kpiWyMain').innerHTML = `${sigCnt} <span class="small muted">信号</span> · ${fmtPct(navState.return_pct ?? 0)}`;
-    $('kpiWySub').textContent = `净值 ${fmtMoney(navState.nav ?? 1000000)} · 持仓 ${navState.position_count ?? 0}/${maxPos} · 仓位${scale}x · 拦截${wy?.scan?.vetoed_count ?? 0}`;
+    if (wy) {
+      const ps = getWyckoffPaperState(wy);
+      const navRow = wy.date ? (state.wyckoffNav?.nav_history || []).find((x) => x.date === wy.date) : null;
+      const sigCnt = wy.scan?.signals_count ?? 0;
+      const maxPos = ps?.max_positions ?? wy.plan?.max_positions ?? 5;
+      const scale = wy.scan?.regime_slot_scale ?? ps?.regime_slot_scale ?? 1.0;
+      const navVal = ps?.nav ?? navRow?.nav ?? null;
+      const retPct = ps?.return_pct ?? navRow?.ret_pct ?? null;
+      const posTxt = ps ? `${ps.position_count ?? 0}/${maxPos}` : '-';
+      $('kpiWyDate').textContent = wy.date || '-';
+      $('kpiWyMain').innerHTML = `${sigCnt} <span class="small muted">信号</span> · ${fmtPct(retPct)}`;
+      $('kpiWySub').textContent = `净值 ${fmtMoney(navVal)} · 持仓 ${posTxt} · 仓位${scale}x · 拦截${wy.scan?.vetoed_count ?? 0}`;
+    } else {
+      $('kpiWyDate').textContent = state.selectedDate || '-';
+      $('kpiWyMain').textContent = '-';
+      $('kpiWySub').textContent = '该日期无威科夫数据';
+    }
 
     const bm = state.bottom;
     if (bm) {
       const score = bm.total_capped ?? bm.total;
       $('kpiBmDate').textContent = bm.date;
       $('kpiBmMain').innerHTML = `${fmt(score, 1)} <span class="small muted">/ 100</span>`;
-      const delta = bm.prev_total !== undefined ? score - bm.prev_total : null;
+      const delta = (bm.prev_total != null && isFin(bm.prev_total) && isFin(score))
+        ? Number(score) - Number(bm.prev_total)
+        : null;
       $('kpiBmSub').textContent = `${bm.level}${delta !== null ? ` (${delta >= 0 ? '+' : ''}${delta.toFixed(1)})` : ''}`;
+    } else {
+      $('kpiBmDate').textContent = state.selectedDate || '-';
+      $('kpiBmMain').textContent = '-';
+      $('kpiBmSub').textContent = '该日期无底部模型数据';
     }
 
     const wl = state.watchlist;
@@ -174,7 +205,7 @@
       $('kpiWlDate').textContent = wl.date;
       $('kpiWlMain').innerHTML = `${wl.in_buy_or_heavy ?? 0} <span class="small muted">买入/重仓</span>${rightCnt > 0 ? ` <span class="badge badge-green" style="font-size:11px;vertical-align:middle">右侧${rightCnt}</span>` : ''}`;
       if (top && nearest) {
-        const nearDist = `${nearest.dist_to_buy_pct >= 0 ? '+' : ''}${nearest.dist_to_buy_pct}%`;
+        const nearDist = fmtSigned(nearest.dist_to_buy_pct, 1, '%');
         const topAct = top.action_label || top.zone;
         $('kpiWlSub').textContent = top.code === nearest.code
           ? `首选：${top.name}(${topAct}) · 距买点${nearDist}`
@@ -182,6 +213,10 @@
       } else {
         $('kpiWlSub').textContent = '暂无数据';
       }
+    } else {
+      $('kpiWlDate').textContent = state.selectedDate || '-';
+      $('kpiWlMain').textContent = '-';
+      $('kpiWlSub').textContent = '该日期无估值数据';
     }
 
     const liq = state.liquidity;
@@ -194,9 +229,13 @@
       const cnM = liqStatusMeta(cn.overall_status);
       $('kpiLiqDate').textContent = liq.date || '-';
       $('kpiLiqMain').innerHTML = `<span class="badge ${usM.badge}" style="font-size:13px;padding:3px 8px">美:${esc(usM.text)}</span> <span class="badge ${cnM.badge}" style="font-size:13px;padding:3px 8px">中:${esc(cn.overall_label || cnM.text)}</span>`;
-      const usTxt = usK.sofr_iorb_bp != null ? `SOFR-IORB ${usK.sofr_iorb_bp >= 0 ? '+' : ''}${fmt(usK.sofr_iorb_bp, 0)}bp` : `NetLiq ${fmt(usK.net_liq_t)}T`;
-      const cnTxt = cnK.dr007 != null ? `DR007 ${fmt(cnK.dr007)}%` : '-';
+      const usTxt = isFin(usK.sofr_iorb_bp) ? `SOFR-IORB ${fmtSigned(usK.sofr_iorb_bp, 0, 'bp')}` : `NetLiq ${fmt(usK.net_liq_t)}T`;
+      const cnTxt = isFin(cnK.dr007) ? `DR007 ${fmt(cnK.dr007)}%` : '-';
       $('kpiLiqSub').textContent = `${usTxt} · ${cnTxt}`;
+    } else {
+      $('kpiLiqDate').textContent = state.selectedDate || '-';
+      $('kpiLiqMain').textContent = '-';
+      $('kpiLiqSub').textContent = '该日期无流动性数据';
     }
   }
 
@@ -296,6 +335,10 @@
       $('ovBmLights').innerHTML = `<div class="light-grid">${lightHtml}</div>` +
         (bm.cap_note ? `<div class="callout callout-warn">${esc(bm.cap_note)}</div>` : '') +
         `<div class="callout">${esc(bm.action || '')}</div>`;
+    } else {
+      $('bmChartMeta').textContent = '';
+      $('ovBmBadge').textContent = `${state.selectedDate || '-'} · 无数据`;
+      $('ovBmLights').innerHTML = `<div class="empty">该日期无底部模型数据。</div>`;
     }
 
     const wy = state.wyckoff;
@@ -316,6 +359,9 @@
         html += `<div class="callout callout-warn">⚠️ 数据滞后标的 (${sc.stale_codes.length})：${Object.values(sc.stale_details || {}).slice(0, 8).map((x) => `${esc(x.name)}(${x.last_date})`).join('、')}</div>`;
       }
       $('ovWySummary').innerHTML = html;
+    } else {
+      $('ovWyBadge').textContent = `${state.selectedDate || '-'} · 无数据`;
+      $('ovWySummary').innerHTML = `<div class="empty">该日期无威科夫扫描数据。</div>`;
     }
 
     const navRows = state.wyckoffNav?.nav_history || [];
@@ -369,32 +415,54 @@
     const it = state.wyckoff?.intraday_audit?.items?.[code];
     if (!it) return inline ? '' : '<span class="muted small">-</span>';
     const cls = it.level === 'ok' ? 'badge-green' : (it.level === 'warn' ? 'badge-yellow' : (it.level === 'bad' ? 'badge-red' : 'badge-gray'));
-    const tip = `尾盘30m量占 ${it.tail30_vol_pct}% (涨幅 ${it.tail30_ret_pct >= 0 ? '+' : ''}${it.tail30_ret_pct}%) | 站VWAP ${it.above_vwap_ratio_pct}% (收 ${it.close_vs_vwap_pct >= 0 ? '+' : ''}${it.close_vs_vwap_pct}%) | 阳量 ${it.up_bar_vol_share_pct}% | 高点回撤 ${it.dd_from_high_pct}% | 触板${it.limit_touch_count}/炸板${it.limit_open_count}`;
+    const tip = `尾盘30m量占 ${fmt(it.tail30_vol_pct, 1)}% (涨幅 ${fmtSigned(it.tail30_ret_pct, 2, '%')}) | 站VWAP ${fmt(it.above_vwap_ratio_pct, 1)}% (收 ${fmtSigned(it.close_vs_vwap_pct, 2, '%')}) | 阳量 ${fmt(it.up_bar_vol_share_pct, 1)}% | 高点回撤 ${fmt(it.dd_from_high_pct, 2)}% | 触板${it.limit_touch_count ?? 0}/炸板${it.limit_open_count ?? 0}`;
     const style = inline ? ' style="margin:0 6px 4px 0"' : '';
     return `<span class="badge ${cls}" title="${esc(tip)}"${style}>${esc(it.badge)}</span>`;
   }
 
   function renderWyckoff() {
     renderNavChart('chartNavDetail', 'navDt');
-    const wy = state.wyckoff || {};
+    const wy = state.wyckoff;
+    if (!wy) {
+      $('wyDateBadge').textContent = `${state.selectedDate || '-'} · 无数据`;
+      $('wyAccountBox').innerHTML = `<div class="empty">该日期无威科夫扫描与账户快照。</div>`;
+      $('wyPlanGate').textContent = '';
+      $('wyPlanBox').innerHTML = `<div class="empty">该日期无计划挂单。</div>`;
+      $('wySigMeta').textContent = '';
+      $('wySignalsTable').innerHTML = `<div class="empty">该日期无信号数据。</div>`;
+      $('wyPositionsTable').innerHTML = `<div class="empty">该日期无持仓快照。</div>`;
+      $('wyVetoMeta').textContent = '';
+      $('wyVetoTable').innerHTML = `<div class="empty">该日期无拦截数据。</div>`;
+      $('wyPitMeta').textContent = '';
+      $('wyPitTable').innerHTML = `<div class="empty">该日期无黄金坑数据。</div>`;
+      $('wyShadowMeta').textContent = '';
+      $('wyShadowsTable').innerHTML = `<div class="empty">该日期无影子信号。</div>`;
+      return;
+    }
     const sc = wy.scan || {};
     const pl = wy.plan || {};
-    const ps = wy.paper_state || state.wyckoffNav?.paper_state || {};
-    const bm = sc.benchmark || ps.benchmark || {};
-    const br = sc.breadth_4line || ps.breadth_4line || {};
-    const maxPos = ps.max_positions ?? pl.max_positions ?? 5;
-    const scale = sc.regime_slot_scale ?? ps.regime_slot_scale ?? bm.regime_slot_scale ?? 1.0;
+    const ps = getWyckoffPaperState(wy);
+    const navRow = wy.date ? (state.wyckoffNav?.nav_history || []).find((x) => x.date === wy.date) : null;
+    const bm = sc.benchmark || ps?.benchmark || {};
+    const br = sc.breadth_4line || ps?.breadth_4line || {};
+    const maxPos = ps?.max_positions ?? pl.max_positions ?? 5;
+    const scale = sc.regime_slot_scale ?? ps?.regime_slot_scale ?? bm.regime_slot_scale ?? 1.0;
 
     $('wyDateBadge').textContent = `${wy.date || '-'} · ${sc.version || 'v6'}`;
+    const db5Txt = isFin(br.delta_b5) ? `${Number(br.delta_b5) >= 0 ? '+' : ''}${br.delta_b5}` : '-';
     const brLine = br.pos2 !== undefined
-      ? `<div class="callout" style="margin-top:8px"><strong>《擒庄》四线宽度（HS300 ${br.sample_size || '-'} 只）</strong>：Pos1(短涨) <strong>${br.pos1}</strong> / Pos2(长涨) <strong>${br.pos2}</strong> / Pos3(短跌) <strong>${br.pos3}</strong> / Pos4(长跌) <strong>${br.pos4}</strong> · 比值 <strong>${br.breadth_ratio}</strong> · 5日Δ <strong>${br.delta_b5 >= 0 ? '+' : ''}${br.delta_b5}</strong> · ${esc(br.label || '')}</div>`
+      ? `<div class="callout" style="margin-top:8px"><strong>《擒庄》四线宽度（HS300 ${br.sample_size || '-'} 只）</strong>：Pos1(短涨) <strong>${br.pos1 ?? '-'}</strong> / Pos2(长涨) <strong>${br.pos2 ?? '-'}</strong> / Pos3(短跌) <strong>${br.pos3 ?? '-'}</strong> / Pos4(长跌) <strong>${br.pos4 ?? '-'}</strong> · 比值 <strong>${br.breadth_ratio ?? '-'}</strong> · 5日Δ <strong>${db5Txt}</strong> · ${esc(br.label || '')}</div>`
       : '';
+    const navVal = ps?.nav ?? navRow?.nav ?? null;
+    const retVal = ps?.return_pct ?? navRow?.ret_pct ?? null;
+    const cashVal = ps?.cash ?? navRow?.cash ?? null;
+    const posTxt = ps ? `${ps.position_count ?? 0}/${maxPos} 只` : '-';
     $('wyAccountBox').innerHTML = `
       <div class="kv-list">
-        <div class="kv"><div class="k">总净值</div><div class="v">${fmtMoney(ps.nav ?? 1000000)}</div></div>
-        <div class="kv"><div class="k">累计收益</div><div class="v ${(ps.return_pct ?? 0) >= 0 ? 'up' : 'down'}">${fmtPct(ps.return_pct ?? 0)}</div></div>
-        <div class="kv"><div class="k">可用现金</div><div class="v">${fmtMoney(ps.cash ?? 1000000)}</div></div>
-        <div class="kv"><div class="k">持仓 / 仓位系数</div><div class="v">${ps.position_count ?? 0}/${maxPos} 只 · <span class="${scale < 1 ? 'down' : 'up'}">${scale}x</span></div></div>
+        <div class="kv"><div class="k">总净值</div><div class="v">${fmtMoney(navVal)}</div></div>
+        <div class="kv"><div class="k">累计收益</div><div class="v ${isFin(retVal) && Number(retVal) >= 0 ? 'up' : (isFin(retVal) ? 'down' : '')}">${fmtPct(retVal)}</div></div>
+        <div class="kv"><div class="k">可用现金</div><div class="v">${fmtMoney(cashVal)}</div></div>
+        <div class="kv"><div class="k">持仓 / 仓位系数</div><div class="v">${posTxt} · <span class="${scale < 1 ? 'down' : 'up'}">${scale}x</span></div></div>
         <div class="kv"><div class="k">沪深300</div><div class="v">${fmt(bm.close)} (${fmtPct(bm.chg_pct)})</div></div>
         <div class="kv"><div class="k">大盘背景</div><div class="v" style="font-size:12px">${esc(bm.regime_label || '-')}</div></div>
       </div>
@@ -427,12 +495,16 @@
         `</tbody></table>`
       : `<div class="empty">当前筛选下无通过 DistVeto+RS 的 v6 信号。</div>`;
 
-    const positions = ps.positions || [];
-    $('wyPositionsTable').innerHTML = positions.length
-      ? `<table><thead><tr><th>代码</th><th>名称</th><th>池</th><th class="num">股数</th><th class="num">成本</th><th class="num">现价</th><th class="num">盈亏%</th><th class="num">市值</th><th class="num">持有</th><th class="num">止损</th><th>状态</th><th>日内体检(5m)</th></tr></thead><tbody>` +
-        positions.map((p) => `<tr><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td>${poolBadge(p.pool_tag)}</td><td class="num">${p.shares}</td><td class="num">${fmt(p.cost)}</td><td class="num">${fmt(p.close)}</td><td class="num ${p.pnl_pct >= 0 ? 'up' : 'down'}">${fmtPct(p.pnl_pct)}</td><td class="num">${fmtMoney(p.mv)}</td><td class="num">${p.days}/${p.hold}日</td><td class="num">${fmt(p.stop)}</td><td>${p.protected_1r ? '<span class="badge badge-green">1R保本</span>' : '<span class="badge badge-gray">初始止损</span>'}</td><td>${intradayBadge(p.code)}</td></tr>`).join('') +
-        `</tbody></table>`
-      : `<div class="empty">当前空仓。</div>`;
+    if (!ps) {
+      $('wyPositionsTable').innerHTML = `<div class="empty">该历史日期无持仓快照。</div>`;
+    } else {
+      const positions = ps.positions || [];
+      $('wyPositionsTable').innerHTML = positions.length
+        ? `<table><thead><tr><th>代码</th><th>名称</th><th>池</th><th class="num">股数</th><th class="num">成本</th><th class="num">现价</th><th class="num">盈亏%</th><th class="num">市值</th><th class="num">持有</th><th class="num">止损</th><th>状态</th><th>日内体检(5m)</th></tr></thead><tbody>` +
+          positions.map((p) => `<tr><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td>${poolBadge(p.pool_tag)}</td><td class="num">${p.shares}</td><td class="num">${fmt(p.cost)}</td><td class="num">${fmt(p.close)}</td><td class="num ${isFin(p.pnl_pct) && Number(p.pnl_pct) >= 0 ? 'up' : (isFin(p.pnl_pct) ? 'down' : '')}">${fmtPct(p.pnl_pct)}</td><td class="num">${fmtMoney(p.mv)}</td><td class="num">${p.days}/${p.hold}日</td><td class="num">${fmt(p.stop)}</td><td>${p.protected_1r ? '<span class="badge badge-green">1R保本</span>' : '<span class="badge badge-gray">初始止损</span>'}</td><td>${intradayBadge(p.code)}</td></tr>`).join('') +
+          `</tbody></table>`
+        : `<div class="empty">当前空仓。</div>`;
+    }
 
     // Vetoed signals (DistVeto / Weak RS)
     const vetoes = sc.vetoed_signals || [];
@@ -471,7 +543,13 @@
   function renderBottom() {
     renderBottomChart('chartBottomDetail', 'bmDt');
     const bm = state.bottom;
-    if (!bm) return;
+    if (!bm) {
+      $('bmDetailMeta').textContent = `${state.selectedDate || '-'} · 无数据`;
+      $('bmHero').innerHTML = `<div class="empty">该日期无底部模型数据。</div>`;
+      $('bmBars').innerHTML = '';
+      $('bmDetailsGrid').innerHTML = '';
+      return;
+    }
     $('bmDetailMeta').textContent = `${bm.date} · 沪深300 ${fmt(bm.index?.close)} · PE ${fmt(bm.index?.pe)}`;
     const score = bm.total_capped ?? bm.total;
     $('bmHero').innerHTML = `
@@ -559,7 +637,7 @@
             <td><strong>${esc(r.name)}</strong><div class="muted small">${esc(r.code)} · ${esc(r.type)}</div></td>
             <td class="num">${fmt(r.price)}</td>
             <td class="num"><strong>${fmt(r.buy_price)}</strong></td>
-            <td class="num ${r.dist_to_buy_pct <= 0 ? 'down' : ''}">${r.dist_to_buy_pct >= 0 ? '+' : ''}${fmt(r.dist_to_buy_pct, 1)}%</td>
+            <td class="num ${isFin(r.dist_to_buy_pct) && Number(r.dist_to_buy_pct) <= 0 ? 'down' : ''}">${fmtSigned(r.dist_to_buy_pct, 1, '%')}</td>
             <td class="num">${divTxt}</td>
             <td><span class="badge ${wy.cls}">${esc(wy.text)}</span></td>
             <td><span class="badge ${actCls}">${esc(actTxt)}</span></td>
@@ -583,7 +661,7 @@
         const wy = wyStageBadge(r.wyckoff);
         const w = r.wyckoff || {};
         const wyTip = w.available
-          ? `日期: ${w.date} | MA20: ${w.ma20_dist_pct >= 0 ? '+' : ''}${w.ma20_dist_pct}% | MA60: ${w.ma60_dist_pct >= 0 ? '+' : ''}${w.ma60_dist_pct}% | MA200: ${w.ma200_dist_pct != null ? (w.ma200_dist_pct >= 0 ? '+' : '') + w.ma200_dist_pct + '%' : '-'} | 60日位: ${w.pos_60} | RS跌/涨: ${w.rs_down_60_pct ?? '-'}% / ${w.rs_up_60_pct ?? '-'}% | 5日信号: ${w.signal_5d || (w.golden_pit_5d ? '地量黄金坑' : '无')}`
+          ? `日期: ${w.date} | MA20: ${fmtSigned(w.ma20_dist_pct, 1, '%')} | MA60: ${fmtSigned(w.ma60_dist_pct, 1, '%')} | MA200: ${isFin(w.ma200_dist_pct) ? fmtSigned(w.ma200_dist_pct, 1, '%') : '-'} | 60日位: ${w.pos_60} | RS跌/涨: ${w.rs_down_60_pct ?? '-'}% / ${w.rs_up_60_pct ?? '-'}% | 5日信号: ${w.signal_5d || (w.golden_pit_5d ? '地量黄金坑' : '无')}`
           : '无本地日线数据';
         const actTxt = r.action_label || r.zone;
         const actCls = r.action_level ? actionBadge(r.action_level) : zoneBadge(r.zone);
@@ -601,20 +679,30 @@
           <td class="num">${fmt(r.price)}<div class="small ${r.chg_pct >= 0 ? 'up' : 'down'}">${fmtPct(r.chg_pct)}</div></td>
           <td class="num" title="${esc(buyTip)}"><strong>${fmt(r.buy_price)}</strong><div class="muted small">重仓 ${fmt(r.heavy_price)}</div></td>
           <td style="white-space:nowrap">
-            <div class="small ${r.dist_to_buy_pct <= 0 ? 'down' : ''}"><strong>${r.dist_to_buy_pct >= 0 ? '+' : ''}${fmt(r.dist_to_buy_pct, 1)}%</strong> <span class="muted">(${esc(r.range_label)})</span></div>
+            <div class="small ${isFin(r.dist_to_buy_pct) && Number(r.dist_to_buy_pct) <= 0 ? 'down' : ''}"><strong>${fmtSigned(r.dist_to_buy_pct, 1, '%')}</strong> <span class="muted">(${esc(r.range_label)})</span></div>
             <span class="range-bar" title="重仓 ${r.heavy_price} | 买入 ${r.buy_price} | 上沿 ${r.watch_high}"><span class="range-zone" style="left:${zL}%;width:${zW}%"></span><span class="range-pin" style="left:${pin}%"></span></span>
           </td>
           <td class="small">${esc(r.val_metric)}<div class="muted" style="font-size:11px">${esc(r.est_source || '')}${esc(pegLine)}${esc(yoyLine)}</div></td>
           <td class="num" title="${esc(divTip)}"><strong>${divMain}</strong><div class="muted" style="font-size:11px">${esc(paySub)}</div></td>
           <td class="num" title="${esc(qTip)}"><strong>${qMain}</strong><div class="muted" style="font-size:11px">${esc(totSub)}</div></td>
-          <td title="${esc(wyTip)}"><span class="badge ${wy.cls}">${esc(wy.text)}</span>${w.available && w.ma60_dist_pct != null ? `<div class="muted" style="font-size:11px">MA60 ${w.ma60_dist_pct >= 0 ? '+' : ''}${w.ma60_dist_pct}%</div>` : ''}</td>
+          <td title="${esc(wyTip)}"><span class="badge ${wy.cls}">${esc(wy.text)}</span>${w.available && isFin(w.ma60_dist_pct) ? `<div class="muted" style="font-size:11px">MA60 ${fmtSigned(w.ma60_dist_pct, 1, '%')}</div>` : ''}</td>
           <td><span class="badge ${actCls}">${esc(actTxt)}</span><div style="margin-top:3px"><span class="badge ${zoneBadge(r.zone)}">${esc(r.zone)}</span></div></td>
         </tr>`;
       }).join('') + `</tbody></table>`;
   }
 
   function renderWatchlist() {
-    const wl = state.watchlist || {};
+    const wl = state.watchlist;
+    if (!wl) {
+      const metaEl = $('wlMeta');
+      if (metaEl) metaEl.textContent = `${state.selectedDate || '-'} · 该日期无估值数据`;
+      $('wlTableWrap').innerHTML = `<div class="empty">该日期无估值数据。</div>`;
+      const gateCard = $('wlGateCard');
+      if (gateCard) gateCard.style.display = 'none';
+      const pausedCard = $('wlPausedCard');
+      if (pausedCard) pausedCard.style.display = 'none';
+      return;
+    }
     const q = ($('wlSearch')?.value || '').trim().toLowerCase();
     const zf = $('wlZoneFilter')?.value || 'all';
     let items = [...(wl.items || [])];
@@ -897,13 +985,21 @@
   }
 
   async function loadDate(dt) {
-    const d = state.manifest.dates;
-    const tasks = [];
-    if (d.bottom?.includes(dt)) tasks.push(fetchJson(`data/bottom/${dt}.json`).then((x) => (state.bottom = x)));
-    if (d.watchlist?.includes(dt)) tasks.push(fetchJson(`data/watchlist/${dt}.json`).then((x) => (state.watchlist = x)));
-    if (d.wyckoff?.includes(dt)) tasks.push(fetchJson(`data/wyckoff/${dt}.json`).then((x) => (state.wyckoff = x)));
-    if (d.liquidity?.includes(dt)) tasks.push(fetchJson(`data/liquidity/${dt}.json`).then((x) => (state.liquidity = x)));
-    await Promise.allSettled(tasks);
+    const seq = ++state.loadSeq;
+    state.selectedDate = dt;
+    const d = state.manifest?.dates || {};
+    const fetchOpt = (mod) => (d[mod]?.includes(dt) ? fetchJson(`data/${mod}/${dt}.json`) : Promise.resolve(null));
+    const [bmRes, wlRes, wyRes, liqRes] = await Promise.allSettled([
+      fetchOpt('bottom'),
+      fetchOpt('watchlist'),
+      fetchOpt('wyckoff'),
+      fetchOpt('liquidity'),
+    ]);
+    if (seq !== state.loadSeq) return;
+    state.bottom = bmRes.status === 'fulfilled' ? bmRes.value : null;
+    state.watchlist = wlRes.status === 'fulfilled' ? wlRes.value : null;
+    state.wyckoff = wyRes.status === 'fulfilled' ? wyRes.value : null;
+    state.liquidity = liqRes.status === 'fulfilled' ? liqRes.value : null;
     renderAll();
   }
 
@@ -927,6 +1023,7 @@
       state.wyckoffNav = latest.wyckoff_nav;
       state.liquidity = latest.liquidity || null;
       state.liquidityHistory = latest.liquidity_history || { us: [], cn: [] };
+      state.selectedDate = (state.manifest.dates?.all || [])[0] || null;
 
       const sel = $('dateSelect');
       sel.innerHTML = (state.manifest.dates.all || []).map((dt) => `<option value="${dt}">${dt}</option>`).join('');

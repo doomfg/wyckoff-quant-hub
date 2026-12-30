@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: daily-quant-pipeline
@@ -50,6 +51,7 @@ jobs:
           fi
 
       - name: Run Wyckoff v6 scan, paper trading, plan & selfcheck
+        id: wyckoff
         if: steps.trading_day.outputs.is_trading_day == 'true'
         run: |
           python src/wyckoff/scan_v6.py
@@ -58,25 +60,78 @@ jobs:
           python src/wyckoff/selfcheck.py --stage post-plan
 
       - name: Run Wyckoff Intraday 5m Audit
+        id: intraday_audit
         if: steps.trading_day.outputs.is_trading_day == 'true'
         continue-on-error: true
         run: python src/wyckoff/intraday_audit.py
 
       - name: Run High-Dividend Tech Valuation Monitor
+        id: watchlist
         if: steps.trading_day.outputs.is_trading_day == 'true'
         run: python src/watchlist/screen.py
 
       - name: Run Market Bottom 5D Model
+        id: bottom_model
         if: steps.trading_day.outputs.is_trading_day == 'true'
         continue-on-error: true
         run: python src/bottom_model/bottom_model_v2.py --strict-date
 
       - name: Run US & CN Liquidity Monitor
+        id: liquidity
         continue-on-error: true
         run: python src/liquidity/run_daily.py
 
       - name: Build 4-in-1 GitHub Pages Workbench
+        id: build_site
         run: python src/workbench/build_site.py
+
+      - name: Report degraded modules
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OUT_WYCKOFF: ${{ steps.wyckoff.outcome }}
+          OUT_INTRADAY: ${{ steps.intraday_audit.outcome }}
+          OUT_WATCHLIST: ${{ steps.watchlist.outcome }}
+          OUT_BOTTOM: ${{ steps.bottom_model.outcome }}
+          OUT_LIQUIDITY: ${{ steps.liquidity.outcome }}
+          OUT_BUILD: ${{ steps.build_site.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "### Daily Pipeline Module Summary"
+            echo ""
+            echo "| Module | Outcome |"
+            echo "|---|---|"
+            echo "| wyckoff | ${OUT_WYCKOFF} |"
+            echo "| intraday_audit | ${OUT_INTRADAY} |"
+            echo "| watchlist | ${OUT_WATCHLIST} |"
+            echo "| bottom_model | ${OUT_BOTTOM} |"
+            echo "| liquidity | ${OUT_LIQUIDITY} |"
+            echo "| build_site | ${OUT_BUILD} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          DEGRADED=""
+          for pair in "intraday_audit:${OUT_INTRADAY}" "bottom_model:${OUT_BOTTOM}" "liquidity:${OUT_LIQUIDITY}"; do
+            name="${pair%%:*}"
+            status="${pair#*:}"
+            if [ "$status" = "failure" ]; then
+              DEGRADED="${DEGRADED} ${name}"
+            fi
+          done
+          if [ -z "$DEGRADED" ]; then
+            echo "All optional modules succeeded or skipped."
+            exit 0
+          fi
+
+          BODY="Automated pipeline detected degraded module(s) on $(date +%Y-%m-%d): **${DEGRADED# }**.\n\nWorkflow run: ${RUN_URL}\n\nSummary:\n- intraday_audit: ${OUT_INTRADAY}\n- bottom_model: ${OUT_BOTTOM}\n- liquidity: ${OUT_LIQUIDITY}"
+          EXISTING=$(gh issue list --state open --label "pipeline-alert" --json number --jq '.[0].number // empty' 2>/dev/null || true)
+          if [ -n "$EXISTING" ]; then
+            printf "%b\n" "$BODY" | gh issue comment "$EXISTING" --body-file -
+          else
+            gh label create "pipeline-alert" --color "D93F0B" --description "Automated daily pipeline degradation alerts" 2>/dev/null || true
+            printf "%b\n" "$BODY" | gh issue create --title "[Pipeline Alert] Degraded module(s) in daily_pipeline" --label "pipeline-alert" --body-file -
+          fi
 
       - name: Commit and push updates
         run: |
