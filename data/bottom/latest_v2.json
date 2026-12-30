@@ -1,13 +1,13 @@
 {
-  "date": "2026-12-29",
+  "date": "2026-12-30",
   "index": {
     "name": "沪深300",
-    "close": 3912.01,
-    "pe": 13.08
+    "close": 3950.52,
+    "pe": 13.24
   },
-  "total": 46.5,
-  "total_capped": 46.5,
-  "cap_note": "顺序闸门：信贷未亮（2/25，阈值12）→ 方向未定，总分上限60（当前总分46.5未触及上限）",
+  "total": 50.5,
+  "total_capped": 50.5,
+  "cap_note": "顺序闸门：信贷未亮（2/25，阈值12）→ 方向未定，总分上限60（当前总分50.5未触及上限）",
   "level": "部分改善·观察",
   "action": "观望：仅有局部维度改善，不构成底部判断",
   "lights": {
@@ -15,7 +15,7 @@
     "周期": "半亮",
     "政策方向": "半亮",
     "政策落地": "半亮",
-    "情绪": "半亮"
+    "情绪": "亮"
   },
   "data_health": {
     "csi300": "ok",
@@ -65,14 +65,16 @@
         "score_m1_level": 2,
         "score_loan": 0,
         "hh_increments": [
+          -1157.0
+        ],
+        "hh_months": [
+          "202611"
+        ],
+        "hh_ytd_values": [
           -501.0,
           -1658.0
         ],
-        "hh_months": [
-          "202610",
-          "202611"
-        ],
-        "hh_note": "增量未转正",
+        "hh_note": "单月增量未转正",
         "score_hh": 0
       }
     },
@@ -102,7 +104,7 @@
         "score_monetary": 0.0,
         "score_fiscal": 6,
         "score_capital": 6,
-        "last_rrr": "2025-05-07",
+        "last_rrr": null,
         "lpr_1y": 3.0,
         "lpr_5y": 3.5,
         "lpr_date": "2026-12-21",
@@ -131,27 +133,27 @@
       }
     },
     "情绪": {
-      "score": 16,
+      "score": 20,
       "max": 24,
       "detail": {
         "below_net_asset_ratio": 12.38,
         "score_bn": 4,
-        "amount_ratio": 0.75,
+        "amount_ratio": 0.83,
         "score_amount": 3,
-        "fund_recent_month_yi": 325.8,
-        "fund_pct36m": 0.0,
+        "fund_recent_month_yi": 122.4,
+        "fund_pct36m": 5.6,
         "score_fund": 4,
-        "erp": 6.11,
-        "erp_pct10y": 85.1,
+        "erp": 5.99,
+        "erp_pct10y": 80.9,
         "score_erp": 3,
-        "margin_chg20": -0.53,
+        "margin_chg20": -1.28,
         "score_margin": 2,
-        "up_ratio": 0.652,
-        "score_updown": 0
+        "up_ratio": 0.254,
+        "score_updown": 4
       }
     }
   },
-  "generated_at": "2026-12-30 02:40:06",
-  "prev_date": "2026-12-28",
+  "generated_at": "2026-12-30 22:19:30",
+  "prev_date": "2026-12-29",
   "prev_total": 46.5
 }

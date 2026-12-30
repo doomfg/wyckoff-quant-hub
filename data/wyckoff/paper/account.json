@@ -1,7 +1,39 @@
 {
-  "cash": 1000000,
-  "positions": {},
+  "cash": 902352.22,
+  "positions": {
+    "sz000938": {
+      "name": "紫光股份",
+      "limit_pct": 10,
+      "min_lot": 100,
+      "sector": "",
+      "shares": 4000,
+      "cost": 24.4044,
+      "entry_fee": 30.26,
+      "entry_date": "2026-12-30",
+      "days": 0,
+      "stop": 22.15,
+      "init_stop": 22.15,
+      "protected_1r": false,
+      "pending_exit": null,
+      "intraday_entry": true,
+      "qfq_factor": 1.0,
+      "applied_adj": [],
+      "atr": 1.1,
+      "highest": 25.36,
+      "hold": 14,
+      "time_stop": null,
+      "pool_tag": "HS300",
+      "note": "A起涨点·HS300·14日",
+      "last_close": 25.36
+    }
+  },
   "init_date": "2026-12-17",
-  "last_date": "2026-12-29",
-  "nav": 1000000.0
+  "last_date": "2026-12-30",
+  "nav": 1003792.22,
+  "executed_plan_ids": [
+    "2026-12-29"
+  ],
+  "peak_nav": 1003792.22,
+  "drawdown_pct": 0.0,
+  "consec_losses": 0
 }

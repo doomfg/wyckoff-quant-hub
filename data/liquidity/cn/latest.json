@@ -1,30 +1,32 @@
 {
   "date": "2026-12-30",
-  "data_date": "2026-12-29",
-  "generated_at": "2026-12-30 02:40:53",
+  "data_date": "2026-12-30",
+  "generated_at": "2026-12-30 22:20:15",
   "overall_status": "ok",
-  "overall_label": "中性",
+  "overall_label": "宽松",
   "disturbance_tags": [
     "季末跨季扰动"
   ],
-  "summary": "DR007 1.36%（相对隔夜逆回购 +11bp）｜FR007−FDR007 +3bp。提示：季末跨季扰动，单日波动勿误判政策转向。",
+  "summary": "DR007 1.38%（DR001相对隔夜逆回购 -1bp）｜FR007−FDR007 +3bp｜GC007 1.51%｜中美10Y利差 -351bp。提示：季末跨季扰动，单日波动勿误判政策转向。",
   "key": {
     "omo_anchor": 1.25,
-    "dr001": 1.2487,
-    "dr007": 1.356,
-    "dr_dev_bp": 10.6,
-    "fr007": 1.39,
-    "fdr007": 1.36,
+    "anchor_tenor": "on",
+    "dr_ref_name": "DR001",
+    "dr001": 1.2442,
+    "dr007": 1.3838,
+    "dr_dev_bp": -0.6,
+    "fr007": 1.4304,
+    "fdr007": 1.4,
     "r_dr_bp": 3.0,
-    "gc001": null,
-    "gc007": null,
-    "gc_dr_bp": null,
-    "ncd_1y_proxy": 1.4,
+    "gc001": 1.58,
+    "gc007": 1.51,
+    "gc_dr_bp": 12.6,
+    "ncd_1y_proxy": 1.3894,
     "m1_yoy": 4.2,
     "m2_yoy": 7.1,
-    "cn10y": 1.5313,
-    "us10y": null,
-    "cn_us_bp": null
+    "cn10y": 1.5589,
+    "us10y": 5.07,
+    "cn_us_bp": -351.0
   },
   "tiers": [
     {
@@ -64,7 +66,7 @@
       "code": "OMO_RATE",
       "name": "央行隔夜逆回购利率",
       "value": "1.25%",
-      "detail": "隔夜 1.25% 1030亿",
+      "detail": "隔夜 1.25% 2115亿",
       "status": "ok",
       "freq": "每交易日",
       "source": "中国人民银行"
@@ -93,91 +95,91 @@
       "tier": "L2 央行投放",
       "code": "OMO_AMT",
       "name": "公开市场当日操作量",
-      "value": "1030 亿元",
-      "detail": "近5次累计 3525 亿",
+      "value": "2115 亿元",
+      "detail": "近5次累计 4470 亿",
       "status": "ok",
       "freq": "每交易日",
-      "source": "央行 (2026-12-29)"
+      "source": "央行 (2026-12-30)"
     },
     {
       "tier": "L2 央行投放",
       "code": "CB_ASSETS",
       "name": "央行总资产",
-      "value": "51.83 万亿",
-      "detail": "环比 +4486 亿",
+      "value": "50.50 万亿",
+      "detail": "环比 +6436 亿",
       "status": "ok",
       "freq": "月度",
-      "source": "央行 (2026.11)"
+      "source": "央行 (2026.9)"
     },
     {
       "tier": "L3 货币市场",
       "code": "DR001_007",
       "name": "DR001 / DR007（银行间）",
-      "value": "1.25% / 1.36%",
-      "detail": "相对政策锚 +11bp",
+      "value": "1.24% / 1.38%",
+      "detail": "DR001相对隔夜逆回购 -1bp",
       "status": "ok",
       "freq": "每交易日",
-      "source": "CFETS (2026-12-29)"
+      "source": "CFETS (2026-12-30)"
     },
     {
       "tier": "L3 货币市场",
       "code": "R_DR_SP",
       "name": "FR007 − FDR007 分层利差",
       "value": "+3 bp",
-      "detail": "FR007 1.39% vs FDR007 1.36%",
+      "detail": "FR007 1.43% vs FDR007 1.40%",
       "status": "ok",
       "freq": "每交易日",
-      "source": "CFETS (2026-12-29)"
+      "source": "CFETS (2026-12-30)"
     },
     {
       "tier": "L3 货币市场",
       "code": "GC001_007",
       "name": "GC001 / GC007（交易所）",
-      "value": "-",
-      "detail": "-",
-      "status": "na",
+      "value": "1.58% / 1.51%",
+      "detail": "GC007−DR007 +13bp",
+      "status": "ok",
       "freq": "每交易日",
-      "source": "上交所 (-)"
+      "source": "上交所 (2026-12-30)"
     },
     {
       "tier": "L3 货币市场",
       "code": "SHIBOR",
       "name": "Shibor O/N · 1W · 3M",
-      "value": "1.26% / 1.35% / 1.38%",
+      "value": "1.25% / 1.38% / 1.38%",
       "detail": "银行无担保拆借报价",
       "status": "ok",
       "freq": "每交易日",
-      "source": "CFETS (2026-12-29)"
+      "source": "CFETS (2026-12-30)"
     },
     {
       "tier": "L4 银行负债",
       "code": "NCD_PROXY",
       "name": "AAA商行债1Y [代理 NCD]",
-      "value": "1.40%",
-      "detail": "较DR007利差 +4bp",
+      "value": "1.39%",
+      "detail": "较DR007利差 +1bp",
       "status": "ok",
       "freq": "每交易日",
-      "source": "中债 (2026-12-29)"
+      "source": "中债 (2026-12-30)"
     },
     {
       "tier": "L4 银行负债",
       "code": "RES_DEP",
       "name": "其他存款性公司存款(准备金)",
-      "value": "22.32 万亿",
-      "detail": "环比 +251 亿",
+      "value": "23.06 万亿",
+      "detail": "环比 +7320 亿",
       "status": "ok",
       "freq": "月度",
-      "source": "央行 (2026.11)"
+      "source": "央行 (2026.9)"
     },
     {
       "tier": "L5 财政季节",
       "code": "GOV_DEP",
       "name": "政府存款 / 发行货币",
-      "value": "7.56T / 15.58T",
-      "detail": "财政环比 +2536亿(增=抽水)",
+      "value": "5.87T / 15.51T",
+      "detail": "财政环比 -3808亿(增=抽水)",
       "status": "warn",
       "freq": "月度+日历",
-      "source": "央行 (2026.11)"
+      "source": "央行 (2026.9)"
     },
     {
       "tier": "L5 财政季节",
@@ -213,11 +215,11 @@
       "tier": "L6 跨境锚",
       "code": "CN_US_10Y",
       "name": "中债10Y / 中美10Y利差",
-      "value": "-",
-      "detail": "-",
+      "value": "1.56% / -351bp",
+      "detail": "CN 10Y-2Y +49bp | US10Y 5.07%(2026-12-29)",
       "status": "ok",
       "freq": "每交易日",
-      "source": "东财 (2026-12-29)"
+      "source": "东财 (2026-12-30)"
     }
   ],
   "data_health": {
@@ -228,7 +230,7 @@
     "cfets_dr": "ok",
     "cfets_shibor": "ok",
     "repo_hist_cm": "ok",
-    "sse_gc": "err:HTTPError",
+    "sse_gc": "ok",
     "bond_aaa_1y": "ok",
     "money_supply": "ok",
     "new_loans": "ok",

@@ -1,375 +1,503 @@
 {
   "version": "v6",
-  "date": "2026-12-29",
-  "generated_at": "2026-12-30 02:39:32",
+  "date": "2026-12-30",
+  "generated_at": "2026-12-30 22:17:53",
   "universe_size": 336,
   "scanned_count": 336,
-  "signals_count": 1,
+  "signals_count": 3,
   "signals": [
     {
-      "date": "2026-12-29",
+      "date": "2026-12-30",
+      "code": "sh600019",
+      "name": "宝钢股份",
+      "board": "沪市主板",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "in_hs300": true,
+      "signal": "A起涨点",
+      "close": 6.16,
+      "open": 5.95,
+      "high": 6.18,
+      "low": 5.94,
+      "chg_pct": 3.88,
+      "vr": 1.83,
+      "cp": 0.92,
+      "dist_ma20_pct": 1.78,
+      "ma20": 6.05,
+      "ma60": 6.08,
+      "low_3d": 5.85,
+      "atr": 0.1,
+      "struct_stop": 5.82,
+      "rv20_pct": 20.9,
+      "hold_days": 11,
+      "rs_down_60_pct": 1.23,
+      "rs_up_60_pct": -1.43,
+      "dist_state": 0,
+      "score": 2.44
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sz000792",
+      "name": "盐湖股份",
+      "board": "深市主板",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "in_hs300": true,
+      "signal": "A起涨点",
+      "close": 24.09,
+      "open": 23.48,
+      "high": 24.22,
+      "low": 23.47,
+      "chg_pct": 3.12,
+      "vr": 1.51,
+      "cp": 0.83,
+      "dist_ma20_pct": 1.82,
+      "ma20": 23.66,
+      "ma60": 22.83,
+      "low_3d": 23.23,
+      "atr": 0.53,
+      "struct_stop": 23.1,
+      "rv20_pct": 23.7,
+      "hold_days": 21,
+      "rs_down_60_pct": 0.02,
+      "rs_up_60_pct": 0.21,
+      "dist_state": 0,
+      "score": 1.51
+    },
+    {
+      "date": "2026-12-30",
       "code": "sz000938",
       "name": "紫光股份",
       "board": "深市主板",
       "pool_tag": "HS300",
       "in_pool45": false,
       "in_hs300": true,
-      "signal": "A起涨点",
-      "close": 24.26,
-      "open": 22.71,
-      "high": 24.9,
-      "low": 22.66,
-      "chg_pct": 7.16,
-      "vr": 1.91,
-      "cp": 0.71,
-      "dist_ma20_pct": -2.04,
-      "ma20": 24.77,
-      "ma60": 24.97,
+      "signal": "B1三高确认",
+      "close": 25.36,
+      "open": 24.47,
+      "high": 25.76,
+      "low": 24.3,
+      "chg_pct": 4.53,
+      "vr": 2.03,
+      "cp": 0.73,
+      "dist_ma20_pct": 2.67,
+      "ma20": 24.7,
+      "ma60": 24.88,
       "low_3d": 22.43,
-      "atr": 1.12,
-      "struct_stop": 22.15,
-      "rv20_pct": 43.7,
-      "hold_days": 14,
+      "atr": 1.1,
+      "struct_stop": 22.16,
+      "rv20_pct": 41.8,
+      "hold_days": 15,
       "rs_down_60_pct": -2.04,
-      "rs_up_60_pct": 3.13,
-      "dist_state": 1,
-      "score": 0.89
+      "rs_up_60_pct": 3.18,
+      "dist_state": 0,
+      "score": 1.01
     }
   ],
   "vetoed_count": 0,
   "vetoed_signals": [],
-  "golden_pits_count": 1,
-  "golden_pits": [
-    {
-      "date": "2026-12-29",
-      "code": "sz301200",
-      "name": "大族数控",
-      "board": "创业板",
-      "pool_tag": "HS300",
-      "close": 128.23,
-      "chg_pct": 7.11,
-      "vr": 1.56,
-      "cp": 0.52,
-      "box_low": 121.94,
-      "box_high": 147.4,
-      "box_age": 23
-    }
-  ],
-  "shadows_count": 21,
+  "golden_pits_count": 0,
+  "golden_pits": [],
+  "shadows_count": 27,
   "shadows": [
     {
-      "date": "2026-12-29",
-      "code": "sz000837",
-      "name": "秦川机床",
+      "date": "2026-12-30",
+      "code": "sz300628",
+      "name": "亿联网络",
       "pool_tag": "Pool45",
       "in_pool45": true,
-      "sig": "未触发：距MA20 46.9%≥3%",
+      "sig": "未触发：量比1.31<1.5；距MA20 9.4%≥3%",
       "reasons": [
-        "距MA20 46.9%≥3%"
+        "量比1.31<1.5",
+        "距MA20 9.4%≥3%"
       ],
-      "close": 16.08,
-      "chg_pct": 9.99,
-      "vr": 4.75
+      "close": 48.34,
+      "chg_pct": 5.48,
+      "vr": 1.31
     },
     {
-      "date": "2026-12-29",
-      "code": "sz301550",
-      "name": "斯菱智驱",
+      "date": "2026-12-30",
+      "code": "sz300666",
+      "name": "江丰电子",
       "pool_tag": "Pool45",
       "in_pool45": true,
-      "sig": "未触发：量比1.33<1.5；距MA20 8.4%≥3%",
+      "sig": "未触发：量比0.86<1.5",
       "reasons": [
-        "量比1.33<1.5",
-        "距MA20 8.4%≥3%"
+        "量比0.86<1.5"
       ],
-      "close": 135.73,
-      "chg_pct": 3.68,
-      "vr": 1.33
+      "close": 213.0,
+      "chg_pct": 3.62,
+      "vr": 0.86
     },
     {
-      "date": "2026-12-29",
-      "code": "sh688220",
-      "name": "翱捷科技",
-      "pool_tag": "Pool45",
-      "in_pool45": true,
-      "sig": "未触发：量比0.92<1.5；收盘位0.61<0.7",
-      "reasons": [
-        "量比0.92<1.5",
-        "收盘位0.61<0.7"
-      ],
-      "close": 72.1,
-      "chg_pct": 5.1,
-      "vr": 0.92
-    },
-    {
-      "date": "2026-12-29",
-      "code": "bj920298",
-      "name": "腾信精密",
-      "pool_tag": "Pool45",
-      "in_pool45": true,
-      "sig": "未触发：量比0.67<1.5",
-      "reasons": [
-        "量比0.67<1.5"
-      ],
-      "close": 96.45,
-      "chg_pct": 4.45,
-      "vr": 0.67
-    },
-    {
-      "date": "2026-12-29",
-      "code": "sz300719",
-      "name": "安达维尔",
-      "pool_tag": "Pool45",
-      "in_pool45": true,
-      "sig": "未触发：量比0.59<1.5",
-      "reasons": [
-        "量比0.59<1.5"
-      ],
-      "close": 9.05,
-      "chg_pct": 3.31,
-      "vr": 0.59
-    },
-    {
-      "date": "2026-12-29",
-      "code": "sh601360",
-      "name": "三六零",
+      "date": "2026-12-30",
+      "code": "sz002709",
+      "name": "天赐材料",
       "pool_tag": "HS300",
       "in_pool45": false,
-      "sig": "未触发：距MA20 17.0%≥3%",
+      "sig": "未触发：距MA20 5.3%≥3%",
       "reasons": [
-        "距MA20 17.0%≥3%"
+        "距MA20 5.3%≥3%"
       ],
-      "close": 10.02,
-      "chg_pct": 6.48,
-      "vr": 2.41
+      "close": 25.62,
+      "chg_pct": 7.15,
+      "vr": 3.23
     },
     {
-      "date": "2026-12-29",
-      "code": "sz301200",
-      "name": "大族数控",
+      "date": "2026-12-30",
+      "code": "sh601800",
+      "name": "中国交建",
       "pool_tag": "HS300",
       "in_pool45": false,
-      "sig": "未触发：收盘位0.52<0.7",
+      "sig": "未触发：距MA20 7.8%≥3%；收盘位0.46<0.7",
       "reasons": [
-        "收盘位0.52<0.7"
+        "距MA20 7.8%≥3%",
+        "收盘位0.46<0.7"
       ],
-      "close": 128.23,
-      "chg_pct": 7.11,
-      "vr": 1.56
+      "close": 6.69,
+      "chg_pct": 3.56,
+      "vr": 2.5
     },
     {
-      "date": "2026-12-29",
-      "code": "sz002049",
-      "name": "紫光国微",
+      "date": "2026-12-30",
+      "code": "sz002594",
+      "name": "比亚迪",
       "pool_tag": "HS300",
       "in_pool45": false,
-      "sig": "未触发：量比1.47<1.5",
+      "sig": "未触发：距MA20 4.8%≥3%",
       "reasons": [
-        "量比1.47<1.5"
+        "距MA20 4.8%≥3%"
       ],
-      "close": 53.64,
-      "chg_pct": 5.49,
-      "vr": 1.47
+      "close": 77.93,
+      "chg_pct": 5.3,
+      "vr": 2.25
     },
     {
-      "date": "2026-12-29",
+      "date": "2026-12-30",
       "code": "sz301165",
       "name": "锐捷网络",
       "pool_tag": "HS300",
       "in_pool45": false,
-      "sig": "未触发：量比1.45<1.5",
+      "sig": "未触发：距MA20 7.6%≥3%；收盘位0.63<0.7",
       "reasons": [
-        "量比1.45<1.5"
+        "距MA20 7.6%≥3%",
+        "收盘位0.63<0.7"
       ],
-      "close": 75.13,
-      "chg_pct": 12.34,
-      "vr": 1.45
+      "close": 82.4,
+      "chg_pct": 9.68,
+      "vr": 1.95
     },
     {
-      "date": "2026-12-29",
-      "code": "sz002008",
-      "name": "大族激光",
+      "date": "2026-12-30",
+      "code": "sh601872",
+      "name": "招商轮船",
       "pool_tag": "HS300",
       "in_pool45": false,
-      "sig": "未触发：量比1.41<1.5；收盘位0.56<0.7",
+      "sig": "未触发：距MA20 10.4%≥3%",
       "reasons": [
-        "量比1.41<1.5",
-        "收盘位0.56<0.7"
+        "距MA20 10.4%≥3%"
       ],
-      "close": 47.0,
-      "chg_pct": 4.47,
-      "vr": 1.41
+      "close": 17.07,
+      "chg_pct": 7.02,
+      "vr": 1.86
     },
     {
-      "date": "2026-12-29",
-      "code": "sz002938",
-      "name": "鹏鼎控股",
+      "date": "2026-12-30",
+      "code": "sh600026",
+      "name": "中远海能",
       "pool_tag": "HS300",
       "in_pool45": false,
-      "sig": "未触发：量比1.30<1.5；收盘位0.50<0.7",
+      "sig": "未触发：距MA20 13.0%≥3%",
+      "reasons": [
+        "距MA20 13.0%≥3%"
+      ],
+      "close": 19.0,
+      "chg_pct": 7.65,
+      "vr": 1.79
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sh600150",
+      "name": "中国船舶",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：距MA20 5.4%≥3%",
+      "reasons": [
+        "距MA20 5.4%≥3%"
+      ],
+      "close": 38.25,
+      "chg_pct": 3.86,
+      "vr": 1.71
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sh600482",
+      "name": "中国动力",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：距MA20 3.8%≥3%",
+      "reasons": [
+        "距MA20 3.8%≥3%"
+      ],
+      "close": 30.39,
+      "chg_pct": 5.78,
+      "vr": 1.7
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sz300014",
+      "name": "亿纬锂能",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：收盘位0.68<0.7",
+      "reasons": [
+        "收盘位0.68<0.7"
+      ],
+      "close": 41.02,
+      "chg_pct": 3.46,
+      "vr": 1.61
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sz300750",
+      "name": "宁德时代",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：距MA20 4.4%≥3%",
+      "reasons": [
+        "距MA20 4.4%≥3%"
+      ],
+      "close": 215.85,
+      "chg_pct": 4.42,
+      "vr": 1.6
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sh600000",
+      "name": "浦发银行",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：距MA20 10.8%≥3%",
+      "reasons": [
+        "距MA20 10.8%≥3%"
+      ],
+      "close": 11.75,
+      "chg_pct": 3.34,
+      "vr": 1.52
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sh601225",
+      "name": "陕西煤业",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：量比1.49<1.5；距MA20 3.9%≥3%",
+      "reasons": [
+        "量比1.49<1.5",
+        "距MA20 3.9%≥3%"
+      ],
+      "close": 29.98,
+      "chg_pct": 4.02,
+      "vr": 1.49
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sh600660",
+      "name": "福耀玻璃",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：量比1.36<1.5；距MA20 7.5%≥3%",
+      "reasons": [
+        "量比1.36<1.5",
+        "距MA20 7.5%≥3%"
+      ],
+      "close": 60.85,
+      "chg_pct": 4.36,
+      "vr": 1.36
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sz002422",
+      "name": "科伦药业",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：量比1.31<1.5",
+      "reasons": [
+        "量比1.31<1.5"
+      ],
+      "close": 43.4,
+      "chg_pct": 3.85,
+      "vr": 1.31
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sh601898",
+      "name": "中煤能源",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：量比1.30<1.5；距MA20 6.6%≥3%",
       "reasons": [
         "量比1.30<1.5",
-        "收盘位0.50<0.7"
+        "距MA20 6.6%≥3%"
       ],
-      "close": 41.27,
-      "chg_pct": 3.18,
+      "close": 14.72,
+      "chg_pct": 4.62,
       "vr": 1.3
     },
     {
-      "date": "2026-12-29",
-      "code": "sz300308",
-      "name": "中际旭创",
+      "date": "2026-12-30",
+      "code": "sh600549",
+      "name": "厦门钨业",
       "pool_tag": "HS300",
       "in_pool45": false,
-      "sig": "未触发：量比1.03<1.5；收盘位0.45<0.7",
+      "sig": "未触发：量比1.23<1.5；收盘位0.60<0.7",
       "reasons": [
-        "量比1.03<1.5",
-        "收盘位0.45<0.7"
+        "量比1.23<1.5",
+        "收盘位0.60<0.7"
       ],
-      "close": 382.32,
-      "chg_pct": 3.6,
-      "vr": 1.03
+      "close": 34.52,
+      "chg_pct": 3.11,
+      "vr": 1.23
     },
     {
-      "date": "2026-12-29",
-      "code": "sh603019",
-      "name": "中科曙光",
+      "date": "2026-12-30",
+      "code": "sz000708",
+      "name": "中信特钢",
       "pool_tag": "HS300",
       "in_pool45": false,
-      "sig": "未触发：量比1.00<1.5",
+      "sig": "未触发：量比1.20<1.5；距MA20 5.8%≥3%",
       "reasons": [
-        "量比1.00<1.5"
+        "量比1.20<1.5",
+        "距MA20 5.8%≥3%"
       ],
-      "close": 79.68,
-      "chg_pct": 3.19,
-      "vr": 1.0
+      "close": 13.39,
+      "chg_pct": 4.69,
+      "vr": 1.2
     },
     {
-      "date": "2026-12-29",
-      "code": "sz000975",
-      "name": "山金国际",
+      "date": "2026-12-30",
+      "code": "sh603268",
+      "name": "恒力重工",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：量比1.19<1.5",
+      "reasons": [
+        "量比1.19<1.5"
+      ],
+      "close": 179.76,
+      "chg_pct": 4.87,
+      "vr": 1.19
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sh600236",
+      "name": "桂冠电力",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：量比1.14<1.5",
+      "reasons": [
+        "量比1.14<1.5"
+      ],
+      "close": 9.81,
+      "chg_pct": 3.15,
+      "vr": 1.14
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sh601633",
+      "name": "长城汽车",
       "pool_tag": "HS300",
       "in_pool45": false,
       "sig": "未触发：量比0.98<1.5",
       "reasons": [
         "量比0.98<1.5"
       ],
-      "close": 24.93,
-      "chg_pct": 3.66,
+      "close": 12.23,
+      "chg_pct": 3.29,
       "vr": 0.98
     },
     {
-      "date": "2026-12-29",
-      "code": "sz002384",
-      "name": "东山精密",
+      "date": "2026-12-30",
+      "code": "sh600039",
+      "name": "四川路桥",
       "pool_tag": "HS300",
       "in_pool45": false,
       "sig": "未触发：量比0.96<1.5",
       "reasons": [
         "量比0.96<1.5"
       ],
-      "close": 67.09,
-      "chg_pct": 4.23,
+      "close": 8.89,
+      "chg_pct": 3.49,
       "vr": 0.96
     },
     {
-      "date": "2026-12-29",
-      "code": "sh688361",
-      "name": "中科飞测",
-      "pool_tag": "HS300",
-      "in_pool45": false,
-      "sig": "未触发：量比0.94<1.5",
-      "reasons": [
-        "量比0.94<1.5"
-      ],
-      "close": 282.0,
-      "chg_pct": 6.14,
-      "vr": 0.94
-    },
-    {
-      "date": "2026-12-29",
-      "code": "sh688498",
-      "name": "源杰科技",
-      "pool_tag": "HS300",
-      "in_pool45": false,
-      "sig": "未触发：量比0.93<1.5",
-      "reasons": [
-        "量比0.93<1.5"
-      ],
-      "close": 716.8,
-      "chg_pct": 6.1,
-      "vr": 0.93
-    },
-    {
-      "date": "2026-12-29",
-      "code": "sz300394",
-      "name": "天孚通信",
-      "pool_tag": "HS300",
-      "in_pool45": false,
-      "sig": "未触发：量比0.88<1.5；收盘位0.53<0.7",
-      "reasons": [
-        "量比0.88<1.5",
-        "收盘位0.53<0.7"
-      ],
-      "close": 131.1,
-      "chg_pct": 3.15,
-      "vr": 0.88
-    },
-    {
-      "date": "2026-12-29",
+      "date": "2026-12-30",
       "code": "sh688041",
       "name": "海光信息",
       "pool_tag": "HS300",
       "in_pool45": false,
-      "sig": "未触发：量比0.86<1.5；收盘位0.65<0.7",
+      "sig": "未触发：量比0.89<1.5",
       "reasons": [
-        "量比0.86<1.5",
-        "收盘位0.65<0.7"
+        "量比0.89<1.5"
       ],
-      "close": 184.0,
-      "chg_pct": 4.48,
-      "vr": 0.86
+      "close": 190.55,
+      "chg_pct": 3.56,
+      "vr": 0.89
     },
     {
-      "date": "2026-12-29",
-      "code": "sh688702",
-      "name": "盛科通信",
+      "date": "2026-12-30",
+      "code": "sh688361",
+      "name": "中科飞测",
       "pool_tag": "HS300",
       "in_pool45": false,
-      "sig": "未触发：量比0.72<1.5；收盘位0.69<0.7",
+      "sig": "未触发：量比0.88<1.5",
       "reasons": [
-        "量比0.72<1.5",
-        "收盘位0.69<0.7"
+        "量比0.88<1.5"
       ],
-      "close": 217.0,
-      "chg_pct": 4.33,
-      "vr": 0.72
+      "close": 296.98,
+      "chg_pct": 5.31,
+      "vr": 0.88
     },
     {
-      "date": "2026-12-29",
-      "code": "sh600160",
-      "name": "巨化股份",
+      "date": "2026-12-30",
+      "code": "sh688012",
+      "name": "中微公司",
       "pool_tag": "HS300",
       "in_pool45": false,
-      "sig": "未触发：量比0.70<1.5",
+      "sig": "未触发：量比0.81<1.5",
       "reasons": [
-        "量比0.70<1.5"
+        "量比0.81<1.5"
       ],
-      "close": 25.23,
-      "chg_pct": 3.15,
-      "vr": 0.7
+      "close": 244.94,
+      "chg_pct": 3.26,
+      "vr": 0.81
+    },
+    {
+      "date": "2026-12-30",
+      "code": "sh600346",
+      "name": "恒力石化",
+      "pool_tag": "HS300",
+      "in_pool45": false,
+      "sig": "未触发：量比0.74<1.5；距MA20 4.8%≥3%",
+      "reasons": [
+        "量比0.74<1.5",
+        "距MA20 4.8%≥3%"
+      ],
+      "close": 16.34,
+      "chg_pct": 4.14,
+      "vr": 0.74
     }
   ],
   "benchmark": {
     "code": "sh000300",
     "name": "沪深300",
     "available": true,
-    "date": "2026-12-29",
-    "close": 3912.01,
-    "chg_pct": 0.31,
-    "ma20": 3981.91,
-    "ma60": 4049.86,
-    "ma200": 4505.69,
+    "date": "2026-12-30",
+    "close": 3950.52,
+    "chg_pct": 0.98,
+    "ma20": 3975.63,
+    "ma60": 4043.08,
+    "ma200": 4502.07,
     "above_ma60": false,
     "above_ma200": false,
     "bull_ma60_ma200": false,
@@ -377,20 +505,25 @@
     "regime_label": "空头背景·MA60下方（0.5x降半仓）"
   },
   "breadth_4line": {
-    "date": "2026-12-29",
+    "date": "2026-12-30",
     "sample_size": 300,
-    "pos1": 32,
-    "pos2": 64,
-    "pos3": 106,
-    "pos4": 148,
-    "breadth_ratio": 0.43,
-    "delta_b5": -1,
-    "delta_b10": 5,
+    "active_count": 300,
+    "pos1": 62,
+    "pos2": 65,
+    "pos3": 95,
+    "pos4": 145,
+    "pos1_pct": 20.7,
+    "pos2_pct": 21.7,
+    "pos3_pct": 31.7,
+    "pos4_pct": 48.3,
+    "breadth_ratio": 0.45,
+    "delta_b5": 6,
+    "delta_b10": 6,
     "label": "偏空防守（位置4占优）"
   },
   "regime_slot_scale": 0.5,
   "stale_codes": [],
   "stale_details": {},
-  "data_updated_at": "2026-12-30 02:39:24",
-  "baseline_note": "威科夫 v6（方案A）：HS300∪Pool45 共336只 · A/B1起涨点 + DistVeto派发否决 + 60日RS过滤 + HS300<MA60降半仓 + adaptive_12自适应周期(5-25日)。HS300_excl45 样本外(2019-2026, 10bps)：CAGR +19.56% / MaxDD -18.4% / Sharpe 1.27（对比现役v5 +15.28% / -31.5% / 0.76）。"
+  "data_updated_at": "2026-12-30 22:17:47",
+  "baseline_note": "威科夫 v6（方案A）：HS300∪Pool45 共336只 · A/B1起涨点 + DistVeto派发否决 + 60日RS过滤 + HS300<MA60降半仓 + adaptive_12自适应周期(5-25日)。HS300_excl45 最新重跑(10bps+分日期税费，剔除sh601377，pit_mode=false 静态2026成分股池含幸存者偏差)：V6_PROD_EXACT_MOO 2015-2026 +14.47%(超额等权 -2.24%) / DD -23.3% / Sh 0.95；2019-2026 +18.69%(超额等权 -0.66%) / DD -23.5% / Sh 1.17。LIMIT1005 2015-2026 +14.45%(-2.25%) / DD -22.4% / Sh 0.97；2019-2026 +18.55%(-0.80%) / DD -21.1% / Sh 1.17。嵌套WF DSR=0.8100（n_trials=5）。"
 }

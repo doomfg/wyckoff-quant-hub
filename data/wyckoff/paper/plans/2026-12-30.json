@@ -1,0 +1,43 @@
+{
+  "version": "v6",
+  "plan_id": "plan-2026-12-30",
+  "date": "2026-12-30",
+  "for_date": "next_trading_day",
+  "generated_at": "2026-12-30 22:17:54",
+  "regime_slot_scale": 0.5,
+  "max_positions": 5,
+  "gate": "v6 命中 3 信号（拦截 0），拟挂单 2 笔（余槽 4/5 · 0.5x降半仓(HS300<MA60)）",
+  "orders": [
+    {
+      "code": "sh600019",
+      "name": "宝钢股份",
+      "pool_tag": "HS300",
+      "sector": "",
+      "type": "limit_buy",
+      "price": 6.19,
+      "amount": 100379.22,
+      "stop": 5.82,
+      "hold_days": 11,
+      "rs_down_60_pct": 1.23,
+      "rv20_pct": 20.9,
+      "regime_slot_scale": 0.5,
+      "note": "A起涨点·HS300·11日"
+    },
+    {
+      "code": "sz000792",
+      "name": "盐湖股份",
+      "pool_tag": "HS300",
+      "sector": "",
+      "type": "limit_buy",
+      "price": 24.21,
+      "amount": 100379.22,
+      "stop": 23.1,
+      "hold_days": 21,
+      "rs_down_60_pct": 0.02,
+      "rv20_pct": 23.7,
+      "regime_slot_scale": 0.5,
+      "note": "A起涨点·HS300·21日"
+    }
+  ],
+  "text": "次日计划挂单：宝钢股份(sh600019) 限价6.19 止损5.82 持有11日 金额100379；盐湖股份(sz000792) 限价24.21 止损23.1 持有21日 金额100379"
+}
