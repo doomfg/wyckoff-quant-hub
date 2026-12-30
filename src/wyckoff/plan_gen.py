@@ -52,8 +52,8 @@ def run(target_date: str | None = None) -> dict[str, Any]:
 
     slots = max(0, MAX_POSITIONS - len(cur_positions))
     candidates = [s for s in scan.get("signals", []) if s["code"] not in cur_positions]
-    # Preserve scan_v6 ranking (B1 first, then score = vr + 0.5 * rs_down_60 * 100)
-    candidates.sort(key=lambda s: (0 if "B1" in s["signal"] else 1, -float(s.get("score", s.get("vr") or 0.0))))
+    # Pure score ranking aligned with scan_v6.py and research backtest.py (FIX-10)
+    candidates.sort(key=lambda s: (-float(s.get("score", s.get("vr") or 0.0)), str(s.get("code", ""))))
 
     sector_counts: dict[str, int] = {}
     for c_code, p in cur_positions.items():
@@ -76,7 +76,10 @@ def run(target_date: str | None = None) -> dict[str, Any]:
             low_3d = float(s.get("low_3d") or s["close"] * 0.95)
             atr = float(s.get("atr") or s["close"] * 0.03)
             struct_stop = float(s.get("struct_stop") or (low_3d - 0.25 * atr))
-            stop = round(max(price * 0.90, min(struct_stop, price * 0.99)), 2)
+            if struct_stop >= price * 0.99:
+                stop = round(price * 0.94, 2)
+            else:
+                stop = round(max(price * 0.90, struct_stop), 2)
             if stop >= price:
                 stop = round(price * 0.94, 2)
             min_lot = int(uni.get(code, {}).get("min_lot", 200 if code.startswith("sh688") else 100))

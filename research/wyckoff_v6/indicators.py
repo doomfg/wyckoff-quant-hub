@@ -34,6 +34,60 @@ def _roll_min(arr: np.ndarray, w: int, min_p: int | None = None) -> np.ndarray:
     return pd.DataFrame(arr).rolling(w, min_periods=min_p or w).min().to_numpy(dtype=np.float64)
 
 
+def _roll_dense_apply(arr: np.ndarray, fn) -> np.ndarray:
+    """Strictly causal rolling over finite (non-suspended) bars per column (FIX-10)."""
+    T, N = arr.shape
+    out = np.full((T, N), np.nan, dtype=np.float64)
+    for j in range(N):
+        col = arr[:, j]
+        idx_v = np.where(np.isfinite(col))[0]
+        if idx_v.size == 0:
+            continue
+        out[idx_v, j] = fn(pd.Series(col[idx_v])).to_numpy(dtype=np.float64)
+    return out
+
+
+def _roll_mean_dense(arr: np.ndarray, w: int, min_p: int | None = None) -> np.ndarray:
+    mp = min_p or w
+    return _roll_dense_apply(arr, lambda s: s.rolling(w, min_periods=mp).mean())
+
+
+def _roll_std_dense(arr: np.ndarray, w: int, min_p: int | None = None) -> np.ndarray:
+    mp = min_p or w
+    return _roll_dense_apply(arr, lambda s: s.rolling(w, min_periods=mp).std(ddof=0))
+
+
+def _roll_max_dense(arr: np.ndarray, w: int, min_p: int | None = None) -> np.ndarray:
+    mp = min_p or w
+    return _roll_dense_apply(arr, lambda s: s.rolling(w, min_periods=mp).max())
+
+
+def _roll_min_dense(arr: np.ndarray, w: int, min_p: int | None = None) -> np.ndarray:
+    mp = min_p or w
+    return _roll_dense_apply(arr, lambda s: s.rolling(w, min_periods=mp).min())
+
+
+def _roll_median_dense(arr: np.ndarray, w: int, min_p: int | None = None) -> np.ndarray:
+    mp = min_p or w
+    return _roll_dense_apply(arr, lambda s: s.rolling(w, min_periods=mp).median())
+
+
+def _lag_dense(arr: np.ndarray, k: int = 1, fill: float = np.nan) -> np.ndarray:
+    """Strictly causal lag over finite (non-suspended) bars per column (FIX-10)."""
+    T, N = arr.shape
+    out = np.full((T, N), fill, dtype=np.float64)
+    for j in range(N):
+        col = arr[:, j]
+        idx_v = np.where(np.isfinite(col))[0]
+        if idx_v.size > k:
+            out[idx_v[k:], j] = col[idx_v[:-k]]
+    return out
+
+
+def _shift1_dense(arr: np.ndarray, fill: float = np.nan) -> np.ndarray:
+    return _lag_dense(arr, 1, fill=fill)
+
+
 def _shift1(arr: np.ndarray, fill: float = np.nan) -> np.ndarray:
     out = np.full_like(arr, fill, dtype=np.float64)
     out[1:] = arr[:-1]
@@ -185,10 +239,14 @@ def _compute_position_sheet_4line(
         pos1[t] = st_state == 1
         pos3[t] = st_state == 3
 
-    cnt1 = pos1[:, hs300_mask].sum(axis=1).astype(np.float64)
-    cnt2 = pos2[:, hs300_mask].sum(axis=1).astype(np.float64)
-    cnt3 = pos3[:, hs300_mask].sum(axis=1).astype(np.float64)
-    cnt4 = pos4[:, hs300_mask].sum(axis=1).astype(np.float64)
+    hs_2d = hs300_mask.astype(bool) if hs300_mask.ndim == 2 else np.broadcast_to(hs300_mask.astype(bool)[None, :], (T, N))
+    seen = np.maximum.accumulate(valid, axis=0)
+    active_cnt = (hs_2d & seen).sum(axis=1).astype(np.float64)
+    denom = np.maximum(active_cnt, 1.0)
+    cnt1 = (pos1 & hs_2d).sum(axis=1).astype(np.float64)
+    cnt2 = (pos2 & hs_2d).sum(axis=1).astype(np.float64)
+    cnt3 = (pos3 & hs_2d).sum(axis=1).astype(np.float64)
+    cnt4 = (pos4 & hs_2d).sum(axis=1).astype(np.float64)
     breadth_ratio = cnt2 / (cnt4 + 1.0)
     delta_B5 = np.zeros(T, dtype=np.float64)
     delta_B10 = np.zeros(T, dtype=np.float64)
@@ -196,11 +254,16 @@ def _compute_position_sheet_4line(
         delta_B5[5:] = (cnt2[5:] - cnt2[:-5]) - (cnt4[5:] - cnt4[:-5])
     if T > 10:
         delta_B10[10:] = (cnt2[10:] - cnt2[:-10]) - (cnt4[10:] - cnt4[:-10])
-    # Also percentage of HS300 stocks above MA60
+    # Also percentage of active HS300 constituents (FIX-08)
     pos5 = ~(pos1 | pos2 | pos3 | pos4)
     return {
         "pos1": pos1, "pos2": pos2, "pos3": pos3, "pos4": pos4, "pos5": pos5,
         "cnt1": cnt1, "cnt2": cnt2, "cnt3": cnt3, "cnt4": cnt4,
+        "active_cnt": active_cnt,
+        "pos1_pct": cnt1 / denom * 100.0,
+        "pos2_pct": cnt2 / denom * 100.0,
+        "pos3_pct": cnt3 / denom * 100.0,
+        "pos4_pct": cnt4 / denom * 100.0,
         "breadth_ratio": breadth_ratio,
         "delta_B5": delta_B5,
         "delta_B10": delta_B10,
@@ -263,58 +326,64 @@ def compute_indicators(panel: MarketPanel) -> dict[str, Any]:
     O, H, L, C, V = panel.open, panel.high, panel.low, panel.close, panel.vol
     valid = panel.valid
     T, N = C.shape
-    prev_c = _shift1(C)
-    prev_h = _shift1(H)
-    prev_l = _shift1(L)
-    prev_v = _shift1(V)
+    C_v = np.where(valid, C, np.nan)
+    H_v = np.where(valid, H, np.nan)
+    L_v = np.where(valid, L, np.nan)
+    V_v = np.where(valid, V, np.nan)
+    prev_c = _shift1_dense(C_v)
+    prev_h = _shift1_dense(H_v)
+    prev_l = _shift1_dense(L_v)
+    prev_v = _shift1_dense(V_v)
+    c_lag10 = _lag_dense(C_v, 10)
+    c_lag60 = _lag_dense(C_v, 60)
 
     with np.errstate(divide="ignore", invalid="ignore"):
-        ret1 = np.where(valid & np.isfinite(prev_c) & (prev_c > 0), C / prev_c - 1.0, np.nan)
-        ret10 = np.where(valid, C / np.vstack([np.full((10, N), np.nan), C[:-10]]) - 1.0, np.nan) if T > 10 else np.full((T, N), np.nan)
-        ret60 = np.where(valid, C / np.vstack([np.full((60, N), np.nan), C[:-60]]) - 1.0, np.nan) if T > 60 else np.full((T, N), np.nan)
-        log_ret = np.where(valid & np.isfinite(prev_c) & (prev_c > 0), np.log(C / prev_c), np.nan)
+        ret1 = np.where(valid & np.isfinite(prev_c) & (prev_c > 0), C_v / prev_c - 1.0, np.nan)
+        ret10 = np.where(valid & np.isfinite(c_lag10) & (c_lag10 > 0), C_v / c_lag10 - 1.0, np.nan)
+        ret60 = np.where(valid & np.isfinite(c_lag60) & (c_lag60 > 0), C_v / c_lag60 - 1.0, np.nan)
+        log_ret = np.where(valid & np.isfinite(prev_c) & (prev_c > 0), np.log(C_v / prev_c), np.nan)
 
     rng = H - L
     body = np.abs(C - O)
     with np.errstate(divide="ignore", invalid="ignore"):
         close_pos = np.where(rng > 1e-9, (C - L) / rng, 0.5)
         body_ratio = np.where(rng > 1e-9, body / rng, 0.0)
-        range_pct = np.where(np.isfinite(prev_c) & (prev_c > 0), rng / prev_c, np.nan)
+        range_pct = np.where(valid & np.isfinite(prev_c) & (prev_c > 0), rng / prev_c, np.nan)
 
     tr = np.fmax(rng, np.fmax(np.abs(H - prev_c), np.abs(L - prev_c)))
     tr = np.where(valid, tr, np.nan)
-    atr14 = _roll_mean(tr, 14)
-    atr20 = _roll_mean(tr, 20)
-    atr14_prev = _shift1(atr14)
-    atr20_prev = _shift1(atr20)
+    atr14 = _roll_mean_dense(tr, 14)
+    atr20 = _roll_mean_dense(tr, 20)
+    atr14_prev = _shift1_dense(atr14)
+    atr20_prev = _shift1_dense(atr20)
     with np.errstate(divide="ignore", invalid="ignore"):
         atr_pct = np.where(C > 0, atr20 / C, np.nan)
         rr20 = np.where(atr20_prev > 1e-9, rng / atr20_prev, np.nan)
 
-    ma5 = _roll_mean(C, 5)
-    ma10 = _roll_mean(C, 10)
-    ma20 = _roll_mean(C, 20)
-    ma60 = _roll_mean(C, 60)
-    ma200 = _roll_mean(C, 200)
+    ma5 = _roll_mean_dense(C_v, 5)
+    ma10 = _roll_mean_dense(C_v, 10)
+    ma20 = _roll_mean_dense(C_v, 20)
+    ma60 = _roll_mean_dense(C_v, 60)
+    ma200 = _roll_mean_dense(C_v, 200)
 
-    # Volume ratios strictly EXCLUDE bar t in denominator
-    vol_ma5_prev = _shift1(_roll_mean(V, 5))
-    vol_ma20_prev = _shift1(_roll_mean(V, 20))
-    vol_ma20 = _roll_mean(V, 20)
+    # Volume ratios strictly EXCLUDE bar t in denominator (dense over active bars, FIX-10)
+    vol_ma5_prev = _shift1_dense(_roll_mean_dense(V_v, 5))
+    vol_ma20_prev = _shift1_dense(_roll_mean_dense(V_v, 20))
+    vol_ma20 = _roll_mean_dense(V_v, 20)
     with np.errstate(divide="ignore", invalid="ignore"):
-        vr5 = np.where(vol_ma5_prev > 0, V / vol_ma5_prev, np.nan)
-        vr20 = np.where(vol_ma20_prev > 0, V / vol_ma20_prev, np.nan)
+        vr5 = np.where(vol_ma5_prev > 0, V_v / vol_ma5_prev, np.nan)
+        vr20 = np.where(vol_ma20_prev > 0, V_v / vol_ma20_prev, np.nan)
 
     # Structural ground volume (《中国实战》p.189: 20% of bull-market peak volume)
-    peak_vol_500 = _shift1(_roll_max(V, 500, min_p=120))
+    peak_vol_500 = _shift1_dense(_roll_max_dense(V_v, 500, min_p=120))
     with np.errstate(divide="ignore", invalid="ignore"):
-        vol_to_peak500 = np.where(peak_vol_500 > 0, V / peak_vol_500, np.nan)
+        vol_to_peak500 = np.where(peak_vol_500 > 0, V_v / peak_vol_500, np.nan)
     is_ground_vol = valid & np.isfinite(vol_to_peak500) & (vol_to_peak500 <= 0.20)
     ground_vol_10d = _roll_mean(is_ground_vol.astype(np.float64), 10, min_p=5) >= 0.4
 
     # Turnover ground check (optional complementary feature)
-    to_valid = np.where(panel.turnover > 0, panel.turnover, np.nan)
-    to_peak500 = _shift1(_roll_max(to_valid, 500, min_p=120))
+    to_valid = np.where(valid & (panel.turnover > 0), panel.turnover, np.nan)
+    to_peak500 = _shift1_dense(_roll_max_dense(to_valid, 500, min_p=120))
     with np.errstate(divide="ignore", invalid="ignore"):
         to_to_peak = np.where(to_peak500 > 0, to_valid / to_peak500, np.nan)
 
@@ -346,8 +415,8 @@ def compute_indicators(panel: MarketPanel) -> dict[str, Any]:
     is_dead_corner = narrow_step & narrow_prev1 & narrow_prev2
 
     # Book-7 Bollinger Bands (13, 1.0 / 1.382 / 1.618)
-    ma13 = _roll_mean(C, 13)
-    sd13 = _roll_std(C, 13)
+    ma13 = _roll_mean_dense(C_v, 13)
+    sd13 = _roll_std_dense(C_v, 13)
     bb_lb_10 = ma13 - 1.0 * sd13
     bb_lb_1382 = ma13 - 1.382 * sd13
     bb_ub_1382 = ma13 + 1.382 * sd13
@@ -361,20 +430,20 @@ def compute_indicators(panel: MarketPanel) -> dict[str, Any]:
     is_choke = valid & (vr20 <= 0.55) & (rr20 <= 0.65)
     prev_choke_max = _shift1(_roll_max(is_choke.astype(np.float64), 5, min_p=1), fill=0.0)
     choke_recent_5 = prev_choke_max >= 1.0
-    prev5_max_vol = _shift1(_roll_max(V, 5, min_p=3))
-    prev5_min_vol = _shift1(_roll_min(V, 5, min_p=3))
-    prev5_high = _shift1(_roll_max(H, 5, min_p=3))
-    prev20_high = _shift1(_roll_max(H, 20))
-    prev20_low = _shift1(_roll_min(L, 20))
-    prev40_high = _shift1(_roll_max(H, 40))
-    prev60_high = _shift1(_roll_max(H, 60))
+    prev5_max_vol = _shift1_dense(_roll_max_dense(V_v, 5, min_p=3))
+    prev5_min_vol = _shift1_dense(_roll_min_dense(V_v, 5, min_p=3))
+    prev5_high = _shift1_dense(_roll_max_dense(H_v, 5, min_p=3))
+    prev20_high = _shift1_dense(_roll_max_dense(H_v, 20))
+    prev20_low = _shift1_dense(_roll_min_dense(L_v, 20))
+    prev40_high = _shift1_dense(_roll_max_dense(H_v, 40))
+    prev60_high = _shift1_dense(_roll_max_dense(H_v, 60))
 
     # 3-bar Doji reminder (bar t)
     is_doji = valid & (body_ratio <= 0.15) & (rng > 1e-9)
 
-    # Realized vol & adaptive horizon N_eff (causal rolling median!)
-    rv20 = _roll_std(log_ret, 20) * np.sqrt(252.0)
-    rv_med250 = pd.DataFrame(rv20).rolling(250, min_periods=60).median().to_numpy(dtype=np.float64)
+    # Realized vol & adaptive horizon N_eff (causal dense rolling median, FIX-10)
+    rv20 = _roll_std_dense(log_ret, 20) * np.sqrt(252.0)
+    rv_med250 = _roll_median_dense(rv20, 250, min_p=60)
     with np.errstate(divide="ignore", invalid="ignore"):
         vol_ratio_rv = np.where((rv20 > 1e-6) & np.isfinite(rv_med250), rv_med250 / rv20, 1.0)
     n_eff_20 = np.clip(np.round(20.0 * vol_ratio_rv), 5.0, 60.0)
@@ -386,7 +455,7 @@ def compute_indicators(panel: MarketPanel) -> dict[str, Any]:
     b_ma60 = b_s.rolling(60, min_periods=60).mean().to_numpy()
     b_ma200 = b_s.rolling(200, min_periods=200).mean().to_numpy()
     b_bull = np.isfinite(b_ma200) & (panel.b_close > b_ma200) & (b_ma60 > b_ma200)
-    b_above_ma60 = np.isfinite(b_ma60) & (panel.b_close > b_ma60)
+    b_above_ma60 = np.isfinite(b_ma60) & (panel.b_close >= b_ma60)
     b_above_ma200 = np.isfinite(b_ma200) & (panel.b_close > b_ma200)
     b_ret5 = np.zeros(T, dtype=np.float64)
     if T > 5:
@@ -394,9 +463,12 @@ def compute_indicators(panel: MarketPanel) -> dict[str, Any]:
 
     # Isolated pivots & box
     piv = _compute_isolated_pivots_and_boxes(H, L, C, valid)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        box_width = np.where(piv["box_low"] > 0, (piv["box_high"] - piv["box_low"]) / piv["box_low"], np.nan)
 
-    # Dynamic 4-line Position Sheet
-    pos_sheet = _compute_position_sheet_4line(C, ma10, ma60, ret10, ret60, valid, panel.mask_hs300)
+    # Dynamic 4-line Position Sheet (uses point-in-time HS300 mask when available, FIX-08)
+    hs_mask_for_breadth = panel.in_hs300_pit if getattr(panel, "in_hs300_pit", None) is not None else panel.mask_hs300
+    pos_sheet = _compute_position_sheet_4line(C, ma10, ma60, ret10, ret60, valid, hs_mask_for_breadth)
 
     # Relative Strength: RS_Down & RS_Up over 60d vs sh000300
     b_ret_2d = panel.b_ret[:, None]
@@ -447,14 +519,14 @@ def compute_indicators(panel: MarketPanel) -> dict[str, Any]:
         )
     pf_target_move = np.where(pf_agree, np.minimum(move_1, move_3), 0.7 * np.minimum(move_1, move_3))
 
-    # 60d range position & 20d avg range (volatility filter)
-    prev3_low = _roll_min(L, 3)
-    prev60_low = _shift1(_roll_min(L, 60))
+    # 60d range position & 20d avg range (volatility filter, dense over active bars)
+    prev3_low = _roll_min_dense(L_v, 3)
+    prev60_low = _shift1_dense(_roll_min_dense(L_v, 60))
     with np.errstate(divide="ignore", invalid="ignore"):
         pos_60 = np.where(prev60_high > prev60_low, (C - prev60_low) / (prev60_high - prev60_low), 0.5)
-    avg_rng_pct20 = _roll_mean(range_pct, 20)
-    avg_rng5 = _shift1(_roll_mean(rng, 5))
-    avg_rng20 = _shift1(_roll_mean(rng, 20))
+    avg_rng_pct20 = _roll_mean_dense(range_pct, 20)
+    avg_rng5 = _shift1_dense(_roll_mean_dense(np.where(valid, rng, np.nan), 5))
+    avg_rng20 = _shift1_dense(_roll_mean_dense(np.where(valid, rng, np.nan), 20))
 
     # First/Second-tier leader divergence proxy (HS300 top-20 turnover vs rest)
     return {

@@ -14,7 +14,7 @@ import numpy as np
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from research.wyckoff_v6.backtest import simulate_portfolio, summarize_trades
+from research.wyckoff_v6.backtest import deflated_sharpe_ratio, simulate_portfolio, summarize_trades
 from research.wyckoff_v6.data_loader import load_panel
 from research.wyckoff_v6.fsm import run_fsm_and_signals
 from research.wyckoff_v6.indicators import compute_indicators
@@ -52,6 +52,75 @@ def _drop_top_k_stats(rets: list[float], pnls: list[float], k: int = 5) -> dict[
         "orig_total_pnl_rmb": round(p_all_sum, 0),
         "drop_top5_total_pnl_rmb": round(p_drop_sum, 0),
         "top5_pnl_share_pct": round(float((p_all_sum - p_drop_sum) / max(abs(p_all_sum), 1.0) * 100.0), 1),
+    }
+
+
+def run_nested_walk_forward(
+    panel: Any,
+    ind: dict[str, Any],
+    sig: dict[str, Any],
+    signal_mask: np.ndarray,
+    col_mask: np.ndarray,
+    folds: list[tuple[str, str]],
+    *,
+    hold_candidates: tuple[int, ...] = (8, 10, 12, 15, 20),
+    regime_scale: float = 0.5,
+    slippage_bps: float = 10.0,
+    breakeven_buf: float = 1.004,
+    entry_mode: str = "moo",
+    max_pos: int = 5,
+) -> dict[str, Any]:
+    """Strict nested Walk-Forward: select best hold strictly on IS prefix, freeze for OOS fold (FIX-09)."""
+    dates = panel.dates
+    fold_out: list[dict[str, Any]] = []
+    oos_rets_all: list[np.ndarray] = []
+    for sd, ed in folds:
+        is_end_idx = int(np.searchsorted(dates, sd)) - 1
+        if is_end_idx < 10:
+            continue
+        is_end = str(dates[is_end_idx])
+        best_h = hold_candidates[0]
+        best_sh = -1e9
+        is_scores: dict[str, float] = {}
+        for h in hold_candidates:
+            r_is = simulate_portfolio(
+                panel, ind, sig, signal_mask, col_mask,
+                start_date=str(dates[0]), end_date=is_end, max_pos=max_pos,
+                exit_mode="fixed_1r", slippage_bps=slippage_bps,
+                hold_days_int=h, regime_scale_below_ma60=regime_scale,
+                breakeven_buf=breakeven_buf, entry_mode=entry_mode,
+            )
+            sh = float(r_is["metrics"].get("sharpe", 0.0))
+            is_scores[f"{h}d"] = sh
+            if sh > best_sh:
+                best_sh = sh
+                best_h = h
+        r_oos = simulate_portfolio(
+            panel, ind, sig, signal_mask, col_mask,
+            start_date=sd, end_date=ed, max_pos=max_pos,
+            exit_mode="fixed_1r", slippage_bps=slippage_bps,
+            hold_days_int=best_h, regime_scale_below_ma60=regime_scale,
+            breakeven_buf=breakeven_buf, entry_mode=entry_mode,
+        )
+        si = int(np.searchsorted(dates, sd))
+        ei = int(np.searchsorted(dates, ed, side="right") - 1)
+        if ei > si:
+            nv = r_oos["nav"][si : ei + 1]
+            oos_rets_all.append(nv[1:] / nv[:-1] - 1.0)
+        fold_out.append({
+            "start": sd,
+            "end": ed,
+            "is_end": is_end,
+            "selected_hold": int(best_h),
+            "is_sharpe_by_hold": is_scores,
+            "oos_metrics": r_oos["metrics"],
+        })
+    stitched = np.concatenate(oos_rets_all) if oos_rets_all else np.array([], dtype=np.float64)
+    return {
+        "entry_mode": entry_mode,
+        "hold_candidates": list(hold_candidates),
+        "folds": fold_out,
+        "dsr": deflated_sharpe_ratio(stitched, n_trials=len(hold_candidates)),
     }
 
 
@@ -212,14 +281,67 @@ def main() -> int:
             "drop_top5_trades": _drop_top_k_stats(base10["closed_rets"], base10["closed_pnls"], k=5),
         }
 
+    # 5. Exact Production Spec comparison (MOO vs limit_1005), Hold Sensitivity, Multi-Start & Nested WF (FIX-09)
+    prod_exact_moo = simulate_portfolio(
+        panel, ind, sig, v5_dv_rs, panel.mask_hs300_excl45,
+        start_date="2015-01-01", max_pos=5, exit_mode="fixed_1r",
+        slippage_bps=10.0, adaptive_base=12.0, regime_scale_below_ma60=0.5,
+        breakeven_buf=1.004, entry_mode="moo",
+    )
+    prod_exact_lim = simulate_portfolio(
+        panel, ind, sig, v5_dv_rs, panel.mask_hs300_excl45,
+        start_date="2015-01-01", max_pos=5, exit_mode="fixed_1r",
+        slippage_bps=10.0, adaptive_base=12.0, regime_scale_below_ma60=0.5,
+        breakeven_buf=1.004, entry_mode="limit_1005",
+    )
+    hold_sensitivity: list[dict[str, Any]] = []
+    for label, h_int, a_base in [
+        ("8d", 8, None), ("9d", 9, None), ("10d", 10, None), ("11d", 11, None),
+        ("12d", 12, None), ("13d", 13, None), ("14d", 14, None), ("adaptive_12", None, 12.0),
+    ]:
+        rr = simulate_portfolio(
+            panel, ind, sig, v5_dv_rs, panel.mask_hs300_excl45,
+            start_date="2015-01-01", max_pos=5, exit_mode="fixed_1r",
+            slippage_bps=10.0, hold_days_int=h_int, adaptive_base=a_base,
+            regime_scale_below_ma60=0.5, breakeven_buf=1.004, entry_mode="moo",
+        )
+        hold_sensitivity.append({"horizon": label, "s10": rr["metrics"]})
+
+    multi_start: list[dict[str, Any]] = []
+    base_start_idx = int(np.searchsorted(panel.dates, "2015-01-01"))
+    for offset in range(5):
+        s_idx = min(base_start_idx + offset, len(panel.dates) - 10)
+        sd_off = str(panel.dates[s_idx])
+        rr = simulate_portfolio(
+            panel, ind, sig, v5_dv_rs, panel.mask_hs300_excl45,
+            start_date=sd_off, max_pos=5, exit_mode="fixed_1r",
+            slippage_bps=10.0, adaptive_base=12.0, regime_scale_below_ma60=0.5,
+            breakeven_buf=1.004, entry_mode="moo",
+        )
+        multi_start.append({"offset": offset, "start_date": sd_off, "metrics": rr["metrics"]})
+
+    nested_wf = run_nested_walk_forward(
+        panel, ind, sig, v5_dv_rs, panel.mask_hs300_excl45, folds,
+        hold_candidates=(8, 10, 12, 15, 20), regime_scale=0.5,
+        slippage_bps=10.0, breakeven_buf=1.004, entry_mode="moo",
+    )
+
     payload = {
         "generated_at": str(panel.dates[-1]),
         "elapsed_sec": round(time.time() - t0, 1),
+        "pit_mode": bool(getattr(panel, "pit_mode", False)),
         "plateau": plateau,
         "universe_results": universe_results,
         "walk_forward_10bps": wf_results,
         "calendar_benchmarks": {"hs300": hs300_ann, "ew_excl45": ew_ann},
         "stress_tests": stress,
+        "prod_exact": {
+            "V6_PROD_EXACT_MOO": prod_exact_moo["metrics"],
+            "V6_PROD_EXACT_LIMIT1005": prod_exact_lim["metrics"],
+        },
+        "hold_sensitivity_8_14": hold_sensitivity,
+        "multi_start_stability": multi_start,
+        "nested_walk_forward": nested_wf,
     }
     OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -305,6 +427,9 @@ def main() -> int:
             f"{s20['cagr_pct']:+.2f}%/{s20['max_dd_pct']:.1f}%/Sh {s20['sharpe']:.2f} | {d5_txt} |"
         )
     md_lines.append("")
+    if not getattr(panel, "pit_mode", False):
+        md_lines.append("> **幸存者偏差提示（FIX-08）**：当前未检测到 `hs300_pit_membership.csv`，本次运行使用静态成分股掩码，结果含幸存者偏差，请同步参考相对等权池超额收益。")
+        md_lines.append("")
     md_lines.append(f"---\n*v6.1 稳健性校验耗时 {time.time()-t0:.1f}s；研究参考，不构成投资建议。*")
 
     existing = REPORT_MD.read_text(encoding="utf-8")

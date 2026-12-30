@@ -3,7 +3,9 @@
 """Signal-level evaluator & realistic A-share portfolio backtester for Wyckoff v6."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+from statistics import NormalDist
 from typing import Any
 
 import numpy as np
@@ -30,6 +32,69 @@ def calc_buy_fee(gross: float, trade_date: str | None = None) -> float:
 
 def calc_sell_fee(gross: float, trade_date: str | None = None) -> float:
     return max(MIN_COMM, gross * COMM_RATE) + gross * _stamp_rate(trade_date) + gross * _transfer_rate(trade_date)
+
+
+def deflated_sharpe_ratio(
+    daily_rets: np.ndarray,
+    n_trials: int = 1,
+    ann_factor: float = 243.0,
+) -> dict[str, float]:
+    """Bailey & Lopez de Prado (2014) Deflated Sharpe Ratio (stdlib-only, FIX-09)."""
+    r = np.asarray(daily_rets, dtype=np.float64)
+    r = r[np.isfinite(r)]
+    n_obs = int(r.size)
+    n_tr = max(1, int(n_trials))
+    if n_obs < 5:
+        return {
+            "sr_ann": 0.0,
+            "sr0_ann": 0.0,
+            "skew": 0.0,
+            "excess_kurt": 0.0,
+            "dsr_prob": 0.0,
+            "n_obs": float(n_obs),
+            "n_trials": float(n_tr),
+        }
+    mu = float(np.mean(r))
+    sd = float(np.std(r, ddof=1))
+    if sd <= 1e-12:
+        return {
+            "sr_ann": 0.0,
+            "sr0_ann": 0.0,
+            "skew": 0.0,
+            "excess_kurt": 0.0,
+            "dsr_prob": 0.0,
+            "n_obs": float(n_obs),
+            "n_trials": float(n_tr),
+        }
+    z_r = (r - mu) / sd
+    skew = float(np.mean(z_r ** 3))
+    excess_kurt = float(np.mean(z_r ** 4) - 3.0)
+    sr_obs = mu / sd
+    sr_ann = sr_obs * math.sqrt(ann_factor)
+
+    norm = NormalDist()
+    if n_tr <= 1:
+        sr0 = 0.0
+    else:
+        emc = 0.5772156649015329
+        sr_std = 1.0 / math.sqrt(max(n_obs - 1, 1))
+        p1 = min(1.0 - 1e-12, 1.0 - 1.0 / n_tr)
+        p2 = min(1.0 - 1e-12, 1.0 - 1.0 / (n_tr * math.e))
+        sr0 = sr_std * ((1.0 - emc) * norm.inv_cdf(p1) + emc * norm.inv_cdf(p2))
+    sr0_ann = sr0 * math.sqrt(ann_factor)
+
+    denom_sq = 1.0 - skew * sr_obs + ((excess_kurt + 2.0) / 4.0) * (sr_obs ** 2)
+    z_stat = (sr_obs - sr0) * math.sqrt(max(n_obs - 1, 1)) / math.sqrt(max(denom_sq, 1e-6))
+    dsr_prob = float(max(0.0, min(1.0, norm.cdf(z_stat))))
+    return {
+        "sr_ann": round(sr_ann, 4),
+        "sr0_ann": round(sr0_ann, 4),
+        "skew": round(skew, 4),
+        "excess_kurt": round(excess_kurt, 4),
+        "dsr_prob": round(dsr_prob, 4),
+        "n_obs": float(n_obs),
+        "n_trials": float(n_tr),
+    }
 
 
 def summarize_trades(rets: np.ndarray) -> dict[str, Any]:
@@ -166,6 +231,7 @@ class Position:
     fee_part: float = 0.0
     last_valid_hfq: float = 0.0
     init_cost_cash: float = 0.0
+    intraday_entry: bool = False
 
 
 def _compute_metrics(
@@ -278,6 +344,7 @@ def simulate_portfolio(
     fixed_1r_half2r: bool = False,
     hold_days_int: int | None = None,
     adaptive_base: float | None = None,
+    entry_mode: str = "moo",           # "moo" or "limit_1005" (FIX-10)
 ) -> dict[str, Any]:
     """Realistic A-share portfolio simulator (T+1, limit locks, lot sizing, exact fees)."""
     dates = panel.dates
@@ -309,12 +376,22 @@ def simulate_portfolio(
     n_eff_20 = ind["n_eff_20"]
     bb_lb_1618 = ind["bb_lb_1618"]
     b_close = panel.b_close
-    if np.array_equal(col_mask, panel.mask_hs300_excl45):
+    col_mask_2d = (
+        col_mask.astype(bool)
+        if col_mask.ndim == 2
+        else np.broadcast_to(col_mask.astype(bool)[None, :], (T, N))
+    )
+    pit_mat = getattr(panel, "in_hs300_pit", None)
+    if col_mask.ndim == 1 and np.array_equal(col_mask, panel.mask_hs300_excl45):
         ew_ret = panel.ew_excl45_ret
-    elif np.array_equal(col_mask, panel.mask_pool45):
+    elif col_mask.ndim == 1 and np.array_equal(col_mask, panel.mask_pool45):
         ew_ret = panel.ew_pool45_ret
-    elif np.array_equal(col_mask, panel.mask_hs300):
+    elif col_mask.ndim == 1 and np.array_equal(col_mask, panel.mask_hs300):
         ew_ret = panel.ew_hs300_ret
+    elif col_mask.ndim == 2 and pit_mat is not None and np.array_equal(col_mask, pit_mat):
+        ew_ret = panel.ew_hs300_ret
+    elif col_mask.ndim == 2 and pit_mat is not None and np.array_equal(col_mask, pit_mat & (~panel.mask_pool45[None, :])):
+        ew_ret = panel.ew_excl45_ret
     else:
         from research.wyckoff_v6.data_loader import compute_ew_ret
         ew_ret = compute_ew_ret(panel.close, panel.valid, col_mask)
@@ -431,17 +508,36 @@ def simulate_portfolio(
                     break
                 if j in positions:
                     continue
-                if not valid[t, j] or open_lock_up[t, j]:
+                if not valid[t, j]:
                     continue
                 if not np.isfinite(O[t, j]) or O[t, j] <= 0 or not np.isfinite(open_raw[t, j]) or open_raw[t, j] <= 0:
                     continue
-                # Ensure stop is strictly below actual fill open
-                entry_hfq = O[t, j] * (1.0 + slip)
-                if not np.isfinite(stop_hfq) or stop_hfq >= entry_hfq * 0.99:
-                    stop_hfq = entry_hfq * 0.94
-                # Cap max initial stop width at 10% for extreme volatility safety
-                stop_hfq = max(stop_hfq, entry_hfq * 0.90)
-                entry_raw = open_raw[t, j] * (1.0 + slip)
+                if entry_mode == "limit_1005":
+                    limit_hfq = C[t - 1, j] * 1.005
+                    if not np.isfinite(limit_hfq) or limit_hfq <= 0 or not np.isfinite(L[t, j]) or L[t, j] > limit_hfq:
+                        continue
+                    is_intraday = bool(O[t, j] > limit_hfq)
+                    if (not is_intraday and open_lock_up[t, j]) or (is_intraday and lock_up[t, j]):
+                        continue
+                    entry_hfq = min(O[t, j], limit_hfq) * (1.0 + slip)
+                    if not np.isfinite(stop_hfq) or stop_hfq >= limit_hfq * 0.99:
+                        stop_hfq = limit_hfq * 0.94
+                    stop_hfq = max(stop_hfq, limit_hfq * 0.90)
+                    # FIX-04: skip gap/fill at or below stop
+                    if O[t, j] <= stop_hfq or entry_hfq <= stop_hfq * 1.005:
+                        continue
+                    entry_raw = open_raw[t, j] * (entry_hfq / max(O[t, j], 1e-9))
+                else:
+                    if open_lock_up[t, j]:
+                        continue
+                    is_intraday = False
+                    # Ensure stop is strictly below actual fill open
+                    entry_hfq = O[t, j] * (1.0 + slip)
+                    if not np.isfinite(stop_hfq) or stop_hfq >= entry_hfq * 0.99:
+                        stop_hfq = entry_hfq * 0.94
+                    # Cap max initial stop width at 10% for extreme volatility safety
+                    stop_hfq = max(stop_hfq, entry_hfq * 0.90)
+                    entry_raw = open_raw[t, j] * (1.0 + slip)
                 lot = int(panel.min_lot[j])
                 budget = min(slot_budget, cash * 0.995)
                 if budget < entry_raw * lot + MIN_COMM:
@@ -479,6 +575,7 @@ def simulate_portfolio(
                     is_breakout=is_bo,
                     last_valid_hfq=entry_hfq,
                     init_cost_cash=gross + fee,
+                    intraday_entry=is_intraday,
                 )
         queued_entries = []
 
@@ -493,8 +590,9 @@ def simulate_portfolio(
             pos.last_valid_hfq = float(C[t, j])
             days_held = t - pos.entry_t
             if days_held < 1:
-                # T+1: cannot sell on entry day; only record highest for tomorrow's 1R check
-                pos.highest_hfq = max(pos.highest_hfq, H[t, j])
+                # T+1: cannot sell on entry day; avoid pre-entry intraday high lookahead (FIX-10)
+                hi_ref = C[t, j] if pos.intraday_entry else H[t, j]
+                pos.highest_hfq = max(pos.highest_hfq, hi_ref)
                 continue
             if pos.pending_exit is not None:
                 continue  # already queued (was locked limit-down)
@@ -581,9 +679,9 @@ def simulate_portfolio(
         # Step 5: Queue new signals generated at day t close for t+1 open
         # ------------------------------------------------------------
         if t < end_idx:
-            row_sig = signal_mask[t] & col_mask & valid[t]
+            row_sig = signal_mask[t] & col_mask_2d[t] & valid[t]
             if dual_sleeve and sleeve_short_mask is not None:
-                row_short = sleeve_short_mask[t] & col_mask & valid[t]
+                row_short = sleeve_short_mask[t] & col_mask_2d[t] & valid[t]
                 row_sig = row_sig | row_short
             else:
                 row_short = None
@@ -613,7 +711,7 @@ def simulate_portfolio(
                     hl = 20
                 if is_sh:
                     hl = min(hl, 10)
-                at = atr20[t, j] if np.isfinite(atr20[t, j]) else C[t, j] * 0.02
+                at = atr20[t, j] if np.isfinite(atr20[t, j]) else C[t, j] * 0.03
                 st_px = prev3_low[t, j] - 0.25 * at
                 if stop_override is not None and np.isfinite(stop_override[t, j]):
                     st_px = stop_override[t, j]

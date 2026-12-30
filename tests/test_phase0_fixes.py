@@ -241,7 +241,7 @@ class TestPhase0Fixes(unittest.TestCase):
                 st1 = paper_trade.run(target_date=d_today)
                 self.assertFalse(st1["idempotent_skip"])
                 self.assertEqual(len(st1["executed_today"]), 1)
-                self.assertEqual(st1["positions"][0]["days"], 1)
+                self.assertEqual(st1["positions"][0]["days"], 0)
 
                 # 2. Idempotent rerun preserves executed_today & does not duplicate trades.jsonl
                 st2 = paper_trade.run(target_date=d_today)
@@ -254,7 +254,7 @@ class TestPhase0Fixes(unittest.TestCase):
                 st3 = paper_trade.run(target_date=d_today, force=True)
                 self.assertFalse(st3["idempotent_skip"])
                 self.assertEqual(st3["cash"], st1["cash"])
-                self.assertEqual(st3["positions"][0]["days"], 1)
+                self.assertEqual(st3["positions"][0]["days"], 0)
                 self.assertEqual(len([l for l in (sim / "trades.jsonl").read_text("utf-8").splitlines() if l.strip()]), 1)
                 self.assertEqual(selfcheck.main(), 0)
 

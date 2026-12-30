@@ -48,12 +48,60 @@ class MarketPanel:
     ew_hs300_ret: np.ndarray       # (T,) equal-weight daily return (300)
     ew_excl45_ret: np.ndarray      # (T,) equal-weight daily return (291)
     ew_pool45_ret: np.ndarray      # (T,) equal-weight daily return (45)
+    in_hs300_pit: np.ndarray | None = None  # (T, N) bool point-in-time HS300 mask (FIX-08)
+    pit_mode: bool = False                  # True when loaded from hs300_pit_membership.csv
+
+
+def load_pit_membership(
+    dates: np.ndarray,
+    codes: list[str],
+    pit_path: Path | None = None,
+) -> tuple[np.ndarray | None, bool]:
+    """Load point-in-time HS300 membership intervals (code,in_date,out_date) if available."""
+    path = pit_path if pit_path is not None else (DATA_DIR / "hs300_pit_membership.csv")
+    if not path.exists():
+        return None, False
+    df = pd.read_csv(path)
+    if df.empty or "code" not in df.columns or "in_date" not in df.columns:
+        return None, False
+    T = len(dates)
+    N = len(codes)
+    code_to_j = {c: j for j, c in enumerate(codes)}
+    mat = np.zeros((T, N), dtype=bool)
+    for row in df.itertuples(index=False):
+        code = str(getattr(row, "code", "")).strip()
+        j = code_to_j.get(code)
+        if j is None:
+            continue
+        in_d = str(getattr(row, "in_date", "") or "").strip()[:10]
+        raw_out = getattr(row, "out_date", None)
+        out_d = "" if (raw_out is None or (isinstance(raw_out, float) and np.isnan(raw_out))) else str(raw_out).strip()[:10]
+        if not in_d:
+            continue
+        m = dates >= in_d
+        if out_d and out_d.lower() != "nan":
+            m &= dates <= out_d
+        mat[:, j] |= m
+    return mat, True
 
 
 def compute_ew_ret(close: np.ndarray, valid: np.ndarray, col_mask: np.ndarray) -> np.ndarray:
-    """Compute equal-weight daily return carrying forward last valid close across suspensions."""
+    """Compute equal-weight daily return across 1D (N,) or 2D (T, N) mask, carrying forward suspensions."""
     T, N = close.shape
-    if T == 0 or N == 0 or not np.any(col_mask):
+    if T == 0 or N == 0:
+        return np.zeros(T, dtype=np.float64)
+    if col_mask.ndim == 2:
+        m2 = col_mask.astype(bool)
+        if not np.any(m2):
+            return np.zeros(T, dtype=np.float64)
+        c_sub = np.where(valid & (close > 0), close, np.nan)
+        c_ff = pd.DataFrame(c_sub).ffill().to_numpy(dtype=np.float64)
+        prev_c = np.vstack([np.full((1, N), np.nan), c_ff[:-1]])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            stk_r = np.where(m2 & valid & np.isfinite(prev_c) & (prev_c > 0), c_ff / prev_c - 1.0, np.nan)
+            r = np.nanmean(stk_r, axis=1)
+        return np.where(np.isfinite(r), r, 0.0)
+    if not np.any(col_mask):
         return np.zeros(T, dtype=np.float64)
     c_sub = np.where(valid[:, col_mask] & (close[:, col_mask] > 0), close[:, col_mask], np.nan)
     c_ff = pd.DataFrame(c_sub).ffill().to_numpy(dtype=np.float64)
@@ -178,9 +226,19 @@ def load_panel(start_date: str = "2015-01-01", end_date: str | None = None, excl
     b_ret = np.zeros(T, dtype=np.float64)
     b_ret[1:] = b_close[1:] / b_close[:-1] - 1.0
 
-    # Daily equal-weight close-to-close returns (tradable constituent universe, carries forward suspensions)
+    # Daily equal-weight close-to-close returns (uses point-in-time HS300 mask when available, FIX-08)
     def ew_ret(col_mask: np.ndarray) -> np.ndarray:
         return compute_ew_ret(close_m, valid, col_mask)
+
+    pit_mat, pit_mode = load_pit_membership(dates, codes)
+    if pit_mode and pit_mat is not None:
+        in_hs300_pit = pit_mat
+        ew_hs = ew_ret(in_hs300_pit)
+        ew_ex = ew_ret(in_hs300_pit & (~mask_pool45[None, :]))
+    else:
+        in_hs300_pit = np.broadcast_to(mask_hs300[None, :], (T, N)).copy()
+        ew_hs = ew_ret(mask_hs300)
+        ew_ex = ew_ret(mask_hs300_excl45)
 
     return MarketPanel(
         dates=dates,
@@ -207,7 +265,9 @@ def load_panel(start_date: str = "2015-01-01", end_date: str | None = None, excl
         b_close=b_close,
         b_vol=b_vol,
         b_ret=b_ret,
-        ew_hs300_ret=ew_ret(mask_hs300),
-        ew_excl45_ret=ew_ret(mask_hs300_excl45),
+        ew_hs300_ret=ew_hs,
+        ew_excl45_ret=ew_ex,
         ew_pool45_ret=ew_ret(mask_pool45),
+        in_hs300_pit=in_hs300_pit,
+        pit_mode=pit_mode,
     )
