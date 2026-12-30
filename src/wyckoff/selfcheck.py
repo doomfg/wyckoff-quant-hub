@@ -24,7 +24,9 @@ from src.common.market_data import universe_map
 SIM_DIR = REPO_ROOT / "data" / "wyckoff" / "paper"
 ACC_PATH = SIM_DIR / "account.json"
 NAV_PATH = SIM_DIR / "nav.csv"
+TRADES_PATH = SIM_DIR / "trades.jsonl"
 PLANS_DIR = SIM_DIR / "plans"
+INIT_CASH = 1_000_000.0
 MAX_POSITIONS = 5
 
 
@@ -75,6 +77,58 @@ def main() -> int:
         errs.append(f"nav.csv 缺 {today}")
     elif abs(float(nav_map[today]["nav"]) - a.get("nav", 0)) > 1.0:
         errs.append(f"nav.csv ({nav_map[today]['nav']}) 与 account.nav ({a.get('nav')}) 不一致")
+
+    # Replay trades.jsonl to verify ledger consistency with account.json
+    replay_cash = INIT_CASH
+    replay_pos: dict[str, int] = {}
+    if TRADES_PATH.exists():
+        with open(TRADES_PATH, encoding="utf-8") as fp:
+            for lineno, raw_line in enumerate(fp, 1):
+                if not raw_line.strip():
+                    continue
+                try:
+                    t = json.loads(raw_line)
+                except Exception as exc:
+                    errs.append(f"trades.jsonl:{lineno} 非法 JSON: {exc}")
+                    continue
+                if not isinstance(t, dict):
+                    errs.append(f"trades.jsonl:{lineno} 非对象")
+                    continue
+                req_keys = ("date", "code", "side", "shares", "price", "gross", "fee")
+                missing = [k for k in req_keys if k not in t]
+                if missing:
+                    errs.append(f"trades.jsonl:{lineno} 缺字段 {missing}")
+                    continue
+                note = str(t.get("note", ""))
+                if "测试" in note:
+                    errs.append(f"trades.jsonl:{lineno} 含测试脏单 note={note!r}")
+                side = t.get("side")
+                sh = int(t.get("shares", 0))
+                px = float(t.get("price", 0))
+                gross = float(t.get("gross", 0))
+                fee = float(t.get("fee", 0))
+                code = str(t.get("code", ""))
+                if side not in ("buy", "sell") or sh <= 0 or px <= 0:
+                    errs.append(f"trades.jsonl:{lineno} 非法委托 side={side} shares={sh} price={px}")
+                    continue
+                if side == "buy":
+                    replay_cash -= gross + fee
+                    replay_pos[code] = replay_pos.get(code, 0) + sh
+                else:
+                    replay_cash += gross - fee
+                    new_sh = replay_pos.get(code, 0) - sh
+                    if new_sh < 0:
+                        errs.append(f"trades.jsonl:{lineno} 卖出后 {code} 持仓为负 ({new_sh})")
+                    elif new_sh == 0:
+                        replay_pos.pop(code, None)
+                    else:
+                        replay_pos[code] = new_sh
+
+    acc_pos = {c: int(p["shares"]) for c, p in a["positions"].items()}
+    if replay_pos != acc_pos:
+        errs.append(f"trades.jsonl 重放持仓 {replay_pos} != account.positions {acc_pos}")
+    if abs(replay_cash - float(a["cash"])) > 1.0:
+        errs.append(f"trades.jsonl 重放现金 {replay_cash:.2f} != account.cash {float(a['cash']):.2f}")
 
     if stage == "post-plan":
         pf = PLANS_DIR / f"{today}.json"

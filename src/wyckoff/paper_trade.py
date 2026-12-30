@@ -39,6 +39,7 @@ TRADES_PATH = SIM_DIR / "trades.jsonl"
 NAV_PATH = SIM_DIR / "nav.csv"
 SHADOWS_PATH = SIM_DIR / "shadows.jsonl"
 STATE_PATH = SIM_DIR / "latest_state.json"
+CHECKPOINTS_DIR = SIM_DIR / "checkpoints"
 
 INIT_CASH = 1_000_000.0
 MAX_POSITIONS = 5
@@ -120,6 +121,35 @@ def _find_prev_plan(today: str, bench_dates: list[str]) -> dict[str, Any] | None
     return None
 
 
+def _load_trades_for_date(dt: str) -> list[dict[str, Any]]:
+    if not TRADES_PATH.exists():
+        return []
+    out: list[dict[str, Any]] = []
+    with open(TRADES_PATH, encoding="utf-8") as fp:
+        for line in fp:
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            if rec.get("date") == dt:
+                out.append(rec)
+    return out
+
+
+def _strip_trades_for_date(dt: str) -> None:
+    if not TRADES_PATH.exists():
+        return
+    kept: list[str] = []
+    with open(TRADES_PATH, encoding="utf-8") as fp:
+        for line in fp:
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            if rec.get("date") != dt:
+                kept.append(line if line.endswith("\n") else line + "\n")
+    with open(TRADES_PATH, "w", encoding="utf-8") as fp:
+        fp.writelines(kept)
+
+
 def run(target_date: str | None = None, force: bool = False, init_only: bool = False) -> dict[str, Any]:
     SIM_DIR.mkdir(parents=True, exist_ok=True)
     PLANS_DIR.mkdir(parents=True, exist_ok=True)
@@ -144,7 +174,6 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
     a = load_account()
     if a.get("init_date") is None:
         a["init_date"] = today
-        a["last_date"] = today
         save_account(a)
 
     plan = _find_prev_plan(today, bench_dates)
@@ -161,12 +190,24 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
             prep_indicators(rows)
             data[code] = rows
 
+    ckpt_path = CHECKPOINTS_DIR / f"{today}.pre.json"
+    if force and a.get("last_date") == today:
+        if not ckpt_path.exists():
+            raise RuntimeError(f"Cannot --force rerun {today}: missing pre-day checkpoint {ckpt_path}")
+        with open(ckpt_path, encoding="utf-8") as fp:
+            a = json.load(fp)
+        _strip_trades_for_date(today)
+
     already_processed = (a.get("last_date") == today) and (not force)
     executed: list[dict[str, Any]] = []
 
     if already_processed:
+        executed = _load_trades_for_date(today)
         print(f"[paper_trade] {today} already processed (idempotent skip; use --force to rerun)")
     else:
+        CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
+        with open(ckpt_path, "w", encoding="utf-8") as fp:
+            json.dump(a, fp, ensure_ascii=False, indent=2)
         # Estimate opening equity cap for single-stock limit
         cur_nav_cap = max(float(a.get("nav", INIT_CASH)), float(a.get("cash", INIT_CASH))) * MAX_SLOT_FRAC * 1.01
 
@@ -376,12 +417,12 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
             hist[row["date"]] = row
     hist[today] = {"date": today, "nav": nav, "cash": a["cash"], "mv": round(mv, 2)}
     with open(NAV_PATH, "w", newline="", encoding="utf-8") as fp:
-        w = csv.writer(fp)
+        w = csv.writer(fp, lineterminator="\n")
         w.writerow(["date", "nav", "cash", "mv"])
         for k in sorted(hist):
             w.writerow([hist[k]["date"], hist[k]["nav"], hist[k]["cash"], hist[k]["mv"]])
 
-    if executed:
+    if executed and not already_processed:
         with open(TRADES_PATH, "a", encoding="utf-8") as fp:
             for e in executed:
                 fp.write(json.dumps(e, ensure_ascii=False) + "\n")

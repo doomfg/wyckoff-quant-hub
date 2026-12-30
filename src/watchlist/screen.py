@@ -1300,6 +1300,20 @@ def render_markdown(
     return "\n".join(lines)
 
 
+def _infer_trade_date(quotes: dict[str, dict[str, Any]], fallback: str) -> str:
+    """Extract the most frequent valid YYYY-MM-DD trade date from Tencent quote trade_time."""
+    counts: dict[str, int] = {}
+    for q in quotes.values():
+        tt = str(q.get("trade_time") or "")
+        if len(tt) >= 8 and tt[:8].isdigit():
+            d_s = f"{tt[:4]}-{tt[4:6]}-{tt[6:8]}"
+            if _parse_date(d_s) is not None:
+                counts[d_s] = counts.get(d_s, 0) + 1
+    if not counts:
+        return fallback
+    return max(counts.items(), key=lambda kv: (kv[1], kv[0]))[0]
+
+
 def run(target_date: str | None = None, print_only: bool = False) -> int:
     cfg = json.load(open(CONFIG_PATH, encoding="utf-8"))
     rules = cfg.get("rules") or DEFAULT_RULES
@@ -1310,11 +1324,11 @@ def run(target_date: str | None = None, print_only: bool = False) -> int:
     ovr_year = est_ovr.get("est_year")
     ovr_vals = est_ovr.get("values_yi") or {}
 
-    dt = target_date or sh_today_str()
     all_stocks = [(s, "active") for s in stocks] + [(s, "paused") for s in paused_stocks]
     codes = [s["code"] for s, _ in all_stocks]
 
     quotes = fetch_quotes(codes)
+    dt = target_date or _infer_trade_date(quotes, sh_today_str())
     with ThreadPoolExecutor(max_workers=6) as ex:
         bundles = list(ex.map(lambda c: fetch_stock_bundle(c, dt), codes))
     bench_info, wyckoff_map = compute_wyckoff_context(codes, target_date=target_date)

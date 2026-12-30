@@ -134,15 +134,15 @@ def _write_csv_bars(code: str, rows: list[tuple[str, float, float, float, float,
 
 
 def _fetch_tencent_kline(code: str, count: int = 120, is_index: bool = False) -> list[tuple[str, float, float, float, float, float]]:
-    """Direct Tencent fqkline fetch. Converts stock volume from lots (手) to shares (股),
-    except index and STAR Market (sh688xxx) which Tencent already returns in shares."""
+    """Direct Tencent fqkline fetch. Converts volume from lots (手) to shares (股),
+    except STAR Market (sh688xxx) which Tencent already returns in shares."""
     url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,{count},qfq"
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": "https://gu.qq.com/"})
     with urllib.request.urlopen(req, timeout=20) as resp:
         data = json.loads(resp.read().decode("utf-8", "ignore"))
     node = data.get("data", {}).get(code, {})
     k = node.get("qfqday") or node.get("day") or []
-    mult = 1.0 if (is_index or code.startswith("sh688")) else 100.0
+    mult = 1.0 if code.startswith("sh688") else 100.0
     out = []
     for r in k:
         if len(r) < 6:
@@ -181,7 +181,12 @@ def _fetch_ak_hist_tx(code: str, start_date: str, end_date: str, is_index: bool 
     import akshare as ak
     if is_index:
         df = ak.stock_zh_index_daily_tx(symbol=code)
+        if df is None or len(df) == 0:
+            return []
         cols = {c.lower(): c for c in df.columns}
+        vol_col = cols.get("volume") or cols.get("vol")
+        if not vol_col:
+            raise ValueError(f"Missing volume column for {code}")
         s_iso = f"{start_date[:4]}-{start_date[4:6]}-{start_date[6:]}"
         e_iso = f"{end_date[:4]}-{end_date[4:6]}-{end_date[6:]}"
         out = []
@@ -189,17 +194,19 @@ def _fetch_ak_hist_tx(code: str, start_date: str, end_date: str, is_index: bool 
             d = str(r[cols["date"]])[:10]
             if s_iso <= d <= e_iso:
                 out.append((d, float(r[cols["open"]]), float(r[cols["close"]]),
-                            float(r[cols["high"]]), float(r[cols["low"]]), float(r[cols.get("volume") or cols.get("vol") or cols.get("amount")])))
+                            float(r[cols["high"]]), float(r[cols["low"]]), float(r[vol_col])))
         return out
     df = ak.stock_zh_a_hist_tx(symbol=code, start_date=start_date, end_date=end_date, adjust="qfq")
     if df is None or len(df) == 0:
         return []
     cols = {c.lower(): c for c in df.columns}
-    vol_col = cols.get("volume") or cols.get("vol") or cols.get("amount")
+    vol_col = cols.get("volume") or cols.get("vol")
+    if not vol_col:
+        raise ValueError(f"Missing volume column for {code}")
     out = []
     for _, r in df.iterrows():
         d = str(r[cols["date"]])[:10]
-        v = float(r[vol_col]) if vol_col else 0.0
+        v = float(r[vol_col])
         out.append((d, float(r[cols["open"]]), float(r[cols["close"]]),
                     float(r[cols["high"]]), float(r[cols["low"]]), v))
     return out
@@ -247,15 +254,41 @@ def _fetch_bars_with_retry(code: str, start_date: str, end_date: str, is_index: 
         except Exception as e:
             last_err = e
             time.sleep(0.4 * (attempt + 1))
-    # Final fallback
+    # Final fallback (never fall back to unadjusted Sina for SH/SZ stocks)
     try:
-        if not is_index:
-            rows = _fetch_sina_kline(code, datalen=240 if count_override else 100)
-            if rows:
-                return rows
         return _fetch_ak_hist_tx(code, start_date, end_date, is_index=is_index)
     except Exception as e:
         raise last_err or e
+
+
+def _has_corrupted_history(old_rows: list[dict[str, Any]], code: str, is_index: bool = False) -> bool:
+    """Detect Sina 240-bar truncation, severe ex-div cliffs (>=2025), or index 100x volume seams."""
+    if not old_rows:
+        return False
+    if is_index:
+        vols = [float(r["v"]) for r in old_rows if r.get("v", 0) > 0]
+        if len(vols) >= 10:
+            for i in range(5, len(vols) - 4):
+                prev_med = sorted(vols[i - 5 : i])[2]
+                next_med = sorted(vols[i : i + 5])[2]
+                if prev_med > 0 and (next_med / prev_med > 20.0 or next_med / prev_med < 0.05):
+                    return True
+        return False
+    if code.startswith("bj"):
+        return False
+    # Sina 240-bar truncation on mature stocks (does not flag genuine 2026 IPOs)
+    if len(old_rows) <= 245 and old_rows[0]["date"] <= "2026-01-10":
+        return True
+    # Severe unadjusted ex-div cliff after IPO window (avoids Tencent additive-qfq ~12% false positives)
+    limit = 0.20 if code.startswith(("sh688", "sz30")) else 0.10
+    thresh = limit + 0.08
+    for i in range(5, len(old_rows)):
+        if old_rows[i]["date"] < "2025-01-01":
+            continue
+        c_prev = old_rows[i - 1]["c"]
+        if c_prev > 0 and abs(old_rows[i]["c"] / c_prev - 1.0) > thresh:
+            return True
+    return False
 
 
 def _has_qfq_seam(old_rows: list[dict[str, Any]], new_rows: list[tuple[str, float, float, float, float, float]], tol: float = 0.0005) -> bool:
@@ -319,8 +352,33 @@ def _update_one(
         if not market_closed:
             new_short = [r for r in new_short if r[0] < today_s]
 
-        need_full = (not old) or _has_qfq_seam(old, new_short) or (not _ensure_unit_alignment(old, new_short))
-        if need_full and not is_idx and not code.startswith("bj"):
+        need_full = (
+            (not old)
+            or _has_qfq_seam(old, new_short)
+            or (not _ensure_unit_alignment(old, new_short))
+            or _has_corrupted_history(old, code, is_index=is_idx)
+        )
+        if need_full and is_idx:
+            try:
+                full_rows = _fetch_tencent_kline(code, count=1500, is_index=True)
+                if not market_closed:
+                    full_rows = [r for r in full_rows if r[0] < today_s]
+                full_rows = [r for r in full_rows if r[2] > 0 and r[4] > 0]
+                if full_rows and (not old or len(full_rows) >= min(len(old) * 0.85, 1000)):
+                    _write_csv_bars(code, full_rows)
+                    res["updated"] = True
+                    res["refetched_full"] = True
+                    res["latest_date"] = max(r[0] for r in full_rows)
+                    return res
+            except Exception:
+                pass
+            if old and not _has_corrupted_history(old, code, is_index=True) and not _ensure_unit_alignment(old, new_short):
+                old_v = {r["date"]: r["v"] for r in old if r["v"] > 0}
+                ratios = sorted(r[5] / old_v[r[0]] for r in new_short if r[0] in old_v and r[5] > 0)
+                if ratios:
+                    med = ratios[len(ratios) // 2]
+                    new_short = [(r[0], r[1], r[2], r[3], r[4], r[5] / med) for r in new_short]
+        elif need_full and not is_idx and not code.startswith("bj"):
             if in_pool45:
                 # Preserve long Pool45 history: refetch from 20040101 with anti-truncation guard
                 try:
@@ -377,9 +435,7 @@ def _update_one(
 
         if not new_short and old:
             res["latest_date"] = old[-1]["date"]
-            if not market_closed:
-                res["updated"] = True
-            else:
+            if market_closed:
                 res["error"] = "empty_response"
             return res
 
@@ -400,6 +456,21 @@ def _update_one(
     if sleep_sec > 0:
         time.sleep(sleep_sec)
     return res
+
+
+def _pick_canonical_date(latest_by_code: dict[str, str], bench_code: str) -> str | None:
+    """Use benchmark latest date if present; otherwise mode (ties broken by latest date)."""
+    if not latest_by_code:
+        return None
+    if bench_code in latest_by_code and latest_by_code[bench_code]:
+        return latest_by_code[bench_code]
+    date_counts: dict[str, int] = {}
+    for d in latest_by_code.values():
+        if d:
+            date_counts[d] = date_counts.get(d, 0) + 1
+    if not date_counts:
+        return None
+    return max(date_counts.items(), key=lambda kv: (kv[1], kv[0]))[0]
 
 
 def update_all(days: int = 90, sleep_sec: float = 0.0, include_benchmark: bool = True, max_workers: int = 6) -> dict[str, Any]:
@@ -442,10 +513,7 @@ def update_all(days: int = 90, sleep_sec: float = 0.0, include_benchmark: bool =
 
     updated.sort()
     refetched_full.sort()
-    date_counts: dict[str, int] = {}
-    for d in latest_by_code.values():
-        date_counts[d] = date_counts.get(d, 0) + 1
-    canonical_date = max(date_counts.keys()) if date_counts else None
+    canonical_date = _pick_canonical_date(latest_by_code, uni["benchmark"]["code"])
     stale_codes = sorted([c for c, d in latest_by_code.items() if canonical_date and d < canonical_date])
 
     status = {
