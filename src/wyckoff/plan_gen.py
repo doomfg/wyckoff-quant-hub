@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -145,5 +146,7 @@ def run(target_date: str | None = None) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    dt_arg = sys.argv[sys.argv.index("--date") + 1] if "--date" in sys.argv else None
-    run(target_date=dt_arg)
+    ap = argparse.ArgumentParser(description="Generate next-day Wyckoff v6 trade plan")
+    ap.add_argument("--date", default=None, help="Scan date YYYY-MM-DD")
+    args = ap.parse_args()
+    run(target_date=args.date)

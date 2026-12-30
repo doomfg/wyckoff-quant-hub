@@ -87,8 +87,10 @@ def _read_hfq_csv(path: Path) -> list[dict[str, Any]]:
 
 
 def _load_universe_meta() -> list[dict[str, Any]]:
-    hs300 = json.load(open(UNI_HS300_PATH, encoding="utf-8"))["stocks"]
-    pool45 = json.load(open(UNI_45_PATH, encoding="utf-8"))["stocks"]
+    with open(UNI_HS300_PATH, encoding="utf-8") as fp:
+        hs300 = json.load(fp)["stocks"]
+    with open(UNI_45_PATH, encoding="utf-8") as fp:
+        pool45 = json.load(fp)["stocks"]
     hs_set = {s["code"] for s in hs300}
     p45_set = {s["code"] for s in pool45}
     by_code: dict[str, dict[str, Any]] = {}

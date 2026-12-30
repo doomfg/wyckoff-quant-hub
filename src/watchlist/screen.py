@@ -19,9 +19,11 @@
 """
 from __future__ import annotations
 
+import argparse
 import gzip
 import json
 import math
+import re
 import sys
 import time
 import urllib.request
@@ -33,12 +35,11 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-from src.common.json_utils import dump_json, should_update_latest
+from src.common.json_utils import atomic_write_json, atomic_write_text, should_update_latest
 from src.common.tz import sh_timestamp, sh_today, sh_today_str
 
 CONFIG_PATH = REPO_ROOT / "config" / "watchlist_tech.json"
 OUT_DIR = REPO_ROOT / "data" / "watchlist"
-OUT_DIR.mkdir(parents=True, exist_ok=True)
 H = {"User-Agent": "Mozilla/5.0", "Referer": "https://data.eastmoney.com/"}
 
 DEFAULT_RULES: dict[str, Any] = {
@@ -100,9 +101,10 @@ def _to_float(val: Any) -> float | None:
     if val is None or val == "":
         return None
     try:
-        return float(val)
+        v = float(val)
     except (TypeError, ValueError):
         return None
+    return v if math.isfinite(v) else None
 
 
 def _parse_date(s: str | None) -> date | None:
@@ -117,14 +119,53 @@ def _parse_date(s: str | None) -> date | None:
 def fetch(url: str, retries: int = 3, encoding: str = "utf-8-sig") -> str | None:
     for attempt in range(retries):
         try:
-            r = urllib.request.urlopen(urllib.request.Request(url, headers=H), timeout=20)
-            b = r.read()
-            if r.headers.get("Content-Encoding") == "gzip":
-                b = gzip.decompress(b)
-            return b.decode(encoding, "ignore")
+            with urllib.request.urlopen(urllib.request.Request(url, headers=H), timeout=20) as r:
+                b = r.read()
+                if r.headers.get("Content-Encoding") == "gzip":
+                    b = gzip.decompress(b)
+                return b.decode(encoding, "ignore")
         except Exception:
             time.sleep(0.4 * (attempt + 1))
     return None
+
+
+def fetch_json_paginated(
+    base_url: str,
+    page_size: int = 100,
+    max_pages: int = 5,
+    retries: int = 2,
+    allow_empty: bool = True,
+) -> tuple[list[dict[str, Any]], bool, str | None]:
+    """Fetch paginated Eastmoney datacenter-web JSON until all rows retrieved or max_pages hit."""
+    all_rows: list[dict[str, Any]] = []
+    for page in range(1, max(1, max_pages) + 1):
+        sep = "&" if "?" in base_url else "?"
+        url = f"{base_url}{sep}pageSize={page_size}&pageNumber={page}"
+        text = fetch(url, retries=retries, encoding="utf-8-sig")
+        if not text:
+            if page == 1:
+                return [], False, "network_or_empty_response"
+            return all_rows, False, f"page_{page}_network_error"
+        try:
+            d = json.loads(text)
+        except Exception as exc:
+            if page == 1:
+                return [], False, f"json_error:{exc}"
+            return all_rows, False, f"page_{page}_json_error:{exc}"
+        em_code = d.get("code")
+        if em_code == 9201 and allow_empty:
+            return all_rows, True, None
+        if em_code != 0:
+            if page == 1:
+                return [], False, f"code={em_code} msg={d.get('message')}"
+            return all_rows, False, f"page_{page}_code={em_code}"
+        res = d.get("result") or {}
+        rows = res.get("data") or []
+        all_rows.extend(rows)
+        pages = int(res.get("pages") or 0)
+        if len(rows) < page_size or (pages > 0 and page >= pages):
+            break
+    return all_rows, True, None
 
 
 def fetch_json(
@@ -162,18 +203,18 @@ def fetch_quotes(codes: list[str]) -> dict[str, dict[str, Any]]:
         v = line.split("=", 1)[1].strip('"').split("~")
         if len(v) < 50:
             continue
-        try:
-            out[v[2]] = {
-                "name": v[1],
-                "price": float(v[3]),
-                "chg_pct": float(v[32] or 0),
-                "pe_ttm": float(v[39] or 0),
-                "pb": float(v[46] or 0),
-                "mcap_yi": float(v[45] or 0),
-                "trade_time": v[30][:8] if len(v[30]) >= 8 else "",
-            }
-        except Exception:
+        price = _to_float(v[3])
+        if price is None or price <= 0:
             continue
+        out[v[2]] = {
+            "name": v[1],
+            "price": price,
+            "chg_pct": _to_float(v[32]) or 0.0,
+            "pe_ttm": _to_float(v[39]) or 0.0,
+            "pb": _to_float(v[46]) or 0.0,
+            "mcap_yi": _to_float(v[45]) or 0.0,
+            "trade_time": v[30][:8] if len(v[30]) >= 8 else "",
+        }
     return out
 
 
@@ -325,6 +366,8 @@ def parse_dividend_rows(
     has_annual: dict[int, bool] = {}
     ttm_cash_yi = 0.0
 
+    # Deduplicate rows by (REPORT_DATE, PRETAX_BONUS_RMB), preferring "实施分配" over "股东大会通过" (FIX-49)
+    deduped: dict[tuple[str, float], dict[str, Any]] = {}
     for r in rows:
         prog = (r.get("ASSIGN_PROGRESS") or "").strip()
         if prog not in ("实施分配", "股东大会通过"):
@@ -334,6 +377,17 @@ def parse_dividend_rows(
         rd = (r.get("REPORT_DATE") or "")[:10]
         if bonus10 is None or bonus10 <= 0 or shares is None or shares <= 0 or len(rd) < 10:
             continue
+        key = (rd, round(bonus10, 6))
+        prev = deduped.get(key)
+        if prev is None or (prev.get("ASSIGN_PROGRESS") or "").strip() != "实施分配" and prog == "实施分配":
+            deduped[key] = r
+
+    for r in deduped.values():
+        prog = (r.get("ASSIGN_PROGRESS") or "").strip()
+        bonus10 = _to_float(r.get("PRETAX_BONUS_RMB"))
+        shares = _to_float(r.get("TOTAL_SHARES"))
+        rd = (r.get("REPORT_DATE") or "")[:10]
+        assert bonus10 is not None and shares is not None
         yr = int(rd[:4])
         cash_yi = (bonus10 / 10.0) * shares / 1e8
         by_year_cash_yi[yr] = by_year_cash_yi.get(yr, 0.0) + cash_yi
@@ -389,15 +443,15 @@ def parse_dividend_rows(
 
 
 def fetch_dividend_history(code: str, ref_date_str: str) -> dict[str, Any]:
-    """Fetch cash dividend records from RPT_SHAREBONUS_DET."""
+    """Fetch cash dividend records from RPT_SHAREBONUS_DET with pagination."""
     u = (
         "https://datacenter-web.eastmoney.com/api/data/v1/get"
         "?reportName=RPT_SHAREBONUS_DET"
         "&columns=REPORT_DATE,PRETAX_BONUS_RMB,BONUS_IT_RATIO,ASSIGN_PROGRESS,EX_DIVIDEND_DATE,TOTAL_SHARES"
         f"&filter=(SECURITY_CODE%3D%22{code}%22)"
-        "&pageSize=30&pageNumber=1&sortColumns=REPORT_DATE&sortTypes=-1"
+        "&sortColumns=REPORT_DATE&sortTypes=-1"
     )
-    rows, ok, err = fetch_json(u, allow_empty=True)
+    rows, ok, err = fetch_json_paginated(u, page_size=100, max_pages=5, allow_empty=True)
     if not ok:
         return {"ok": False, "err": err, "raw_rows": []}
     parsed = parse_dividend_rows(rows, ref_date_str)
@@ -408,32 +462,45 @@ def fetch_dividend_history(code: str, ref_date_str: str) -> dict[str, Any]:
 
 
 def _norm_to_yi(raw: float | None) -> float:
-    if raw is None or raw <= 0:
+    if raw is None or not math.isfinite(raw) or raw <= 0:
         return 0.0
     return raw / 1e8 if raw > 1e4 else raw
 
 
+_REFI_EXCLUDE_RE = re.compile(r"未实施|终止|失效|否决|预案|撤回|停止")
+
+
+def _is_implemented_refi(row: dict[str, Any]) -> bool:
+    for key in ("ISSUE_PROGRESS", "PROGRESS", "PLAN_PROGRESS", "PROCESS", "STATE", "ASSIGN_PROGRESS"):
+        val = str(row.get(key) or "").strip()
+        if val and _REFI_EXCLUDE_RE.search(val):
+            return False
+    return True
+
+
 def fetch_refinancing_5y(code: str, ref_year: int) -> dict[str, Any]:
-    """Fetch 5-year equity refinancing (SEO) and convertible bonds (CB) in 亿元."""
+    """Fetch 5-year implemented equity refinancing (SEO) and convertible bonds (CB) in 亿元."""
     lo_yr = ref_year - 4
     u_seo = (
         "https://datacenter-web.eastmoney.com/api/data/v1/get"
         "?reportName=RPT_SEO_DETAIL&columns=ALL"
         f"&filter=(SECURITY_CODE%3D%22{code}%22)"
-        "&pageSize=10&pageNumber=1"
+        "&sortColumns=ISSUE_DATE&sortTypes=-1"
     )
     u_cb = (
         "https://datacenter-web.eastmoney.com/api/data/v1/get"
         "?reportName=RPT_BOND_CB_LIST&columns=ALL"
         f"&filter=(SECURITY_CODE%3D%22{code}%22)"
-        "&pageSize=10&pageNumber=1"
+        "&sortColumns=VALUE_DATE&sortTypes=-1"
     )
-    seo_rows, ok_seo, err_seo = fetch_json(u_seo, allow_empty=True)
-    cb_rows, ok_cb, err_cb = fetch_json(u_cb, allow_empty=True)
+    seo_rows, ok_seo, err_seo = fetch_json_paginated(u_seo, page_size=50, max_pages=5, allow_empty=True)
+    cb_rows, ok_cb, err_cb = fetch_json_paginated(u_cb, page_size=50, max_pages=5, allow_empty=True)
     events: list[dict[str, Any]] = []
     total_yi = 0.0
 
     for x in seo_rows:
+        if not _is_implemented_refi(x):
+            continue
         dt_s = (x.get("ISSUE_DATE") or x.get("LISTING_DATE") or "")[:10]
         if len(dt_s) < 4 or not dt_s[:4].isdigit():
             continue
@@ -445,6 +512,8 @@ def fetch_refinancing_5y(code: str, ref_year: int) -> dict[str, Any]:
                 events.append({"type": "增发", "date": dt_s, "amount_yi": round(amt, 2)})
 
     for x in cb_rows:
+        if not _is_implemented_refi(x):
+            continue
         dt_s = (x.get("VALUE_DATE") or x.get("PUBLIC_START_DATE") or "")[:10]
         if len(dt_s) < 4 or not dt_s[:4].isdigit():
             continue
@@ -605,13 +674,14 @@ def compute_wyckoff_context(
             detect_v5_signal,
             prep_indicators,
         )
-    except Exception:
-        return {"available": False}, {}
+    except Exception as exc:
+        err_msg = f"import_error:{type(exc).__name__}:{str(exc)[:100]}"
+        return {"available": False, "err": err_msg}, {c: {"available": False, "err": err_msg} for c in codes}
 
     try:
         bench_info, bench_ret_map, _ = build_benchmark_regime(benchmark_code(), target_date=target_date)
-    except Exception:
-        bench_info, bench_ret_map = {"available": False}, {}
+    except Exception as exc:
+        bench_info, bench_ret_map = {"available": False, "err": f"bench:{type(exc).__name__}:{str(exc)[:100]}"}, {}
 
     out: dict[str, dict[str, Any]] = {}
     for code in codes:
@@ -692,8 +762,8 @@ def compute_wyckoff_context(
                 "ma200_dist_pct": round((c / ma200 - 1.0) * 100.0, 1) if ma200 else None,
                 "hold_days": int(r.get("hold_days", 12)),
             }
-        except Exception:
-            out[code] = {"available": False}
+        except Exception as exc:
+            out[code] = {"available": False, "err": f"{type(exc).__name__}:{str(exc)[:100]}"}
     return bench_info, out
 
 
@@ -821,7 +891,7 @@ def compute_scores(
 
     # 3. Fundamental growth score + Wyckoff timing score -> combined trend
     if eff_growth_pct is None:
-        fund_g = 55.0
+        fund_g = 40.0
     elif eff_growth_pct >= max(min_yoy_pct, 25.0):
         fund_g = 90.0
     elif eff_growth_pct >= max(min_yoy_pct, 12.0):
@@ -1067,7 +1137,7 @@ def evaluate_stock(
     gross_margin_pct = _to_float(cpd.get("gross_margin_pct"))
     debt_pct = _to_float(balance.get("debt_ratio_pct"))
 
-    if pos_yrs > 0 and pos_yrs < min_pos:
+    if pos_yrs < min_pos:
         gate_reasons.append(f"连续正盈利仅{pos_yrs}年(<{min_pos})")
     if debt_pct is not None and debt_pct > max_debt:
         gate_reasons.append(f"负债率{debt_pct:.1f}%(>{max_debt:g}%)")
@@ -1109,8 +1179,20 @@ def evaluate_stock(
         flags.append("股息估算")
     if refi_5y_yi is not None and refi_5y_yi > 0 and (div_5y_yi <= 0 or refi_5y_yi / div_5y_yi > max_refi_ratio):
         flags.append("高再融资")
+    incomplete_fields: list[str] = []
+    if roe_pct is None:
+        incomplete_fields.append("roe_pct")
+    if debt_pct is None:
+        incomplete_fields.append("debt_ratio_pct")
+    if fcf_div_cover_3y is None:
+        incomplete_fields.append("fcf_div_cover_3y")
+    if eff_growth is None:
+        incomplete_fields.append("eff_growth_pct")
+
     if stale_override:
         flags.append("待清override")
+    if incomplete_fields:
+        flags.append("数据待核")
     if status == "paused":
         flags.append("暂缓观察")
 
@@ -1214,6 +1296,8 @@ def evaluate_stock(
         "action_level": action_level,
         "gate_pass": gate_pass,
         "gate_reasons": gate_reasons,
+        "data_incomplete": bool(incomplete_fields),
+        "incomplete_fields": incomplete_fields,
         "flags": flags,
         **scores,
         "note": s.get("note", ""),
@@ -1317,7 +1401,9 @@ def _infer_trade_date(quotes: dict[str, dict[str, Any]], fallback: str) -> str:
 
 
 def run(target_date: str | None = None, print_only: bool = False) -> int:
-    cfg = json.load(open(CONFIG_PATH, encoding="utf-8"))
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    with open(CONFIG_PATH, encoding="utf-8") as fp:
+        cfg = json.load(fp)
     rules = cfg.get("rules") or DEFAULT_RULES
     dual_mode = rules.get("dual_anchor_mode", "pe_primary")
     stocks = cfg.get("stocks") or []
@@ -1347,6 +1433,8 @@ def run(target_date: str | None = None, print_only: bool = False) -> int:
         "wyckoff_ok": 0,
     }
     errors: list[str] = []
+    if bench_info.get("err"):
+        errors.append(f"benchmark wyckoff: {bench_info['err']}")
     stale_overrides: list[dict[str, Any]] = []
 
     items: list[dict[str, Any]] = []
@@ -1362,6 +1450,8 @@ def run(target_date: str | None = None, print_only: bool = False) -> int:
         wy = wyckoff_map.get(code)
         if wy and wy.get("available"):
             health_counts["wyckoff_ok"] += 1
+        elif wy and wy.get("err"):
+            errors.append(f"{code} wyckoff: {wy['err']}")
 
         row = evaluate_stock(
             s=s,
@@ -1432,13 +1522,10 @@ def run(target_date: str | None = None, print_only: bool = False) -> int:
         print("\n[data_health]", json.dumps(data_health, ensure_ascii=False))
         return 0
 
-    with open(OUT_DIR / f"{dt}.json", "w", encoding="utf-8") as fp:
-        dump_json(payload, fp, ensure_ascii=False, indent=2)
+    atomic_write_json(OUT_DIR / f"{dt}.json", payload, ensure_ascii=False, indent=2)
     if should_update_latest(OUT_DIR / "latest.json", dt, target_date):
-        with open(OUT_DIR / "latest.json", "w", encoding="utf-8") as fp:
-            dump_json(payload, fp, ensure_ascii=False, indent=2)
-    with open(OUT_DIR / f"{dt}.md", "w", encoding="utf-8") as fp:
-        fp.write(md)
+        atomic_write_json(OUT_DIR / "latest.json", payload, ensure_ascii=False, indent=2)
+    atomic_write_text(OUT_DIR / f"{dt}.md", md, encoding="utf-8")
     print(
         f"[watchlist v2.1] saved {dt} (active={len(items)}, paused={len(paused_items)}, "
         f"buy/heavy={payload['in_buy_or_heavy']}, right_buy={payload['right_side_buy_count']}, "
@@ -1448,5 +1535,8 @@ def run(target_date: str | None = None, print_only: bool = False) -> int:
 
 
 if __name__ == "__main__":
-    dt_arg = sys.argv[sys.argv.index("--date") + 1] if "--date" in sys.argv else None
-    raise SystemExit(run(target_date=dt_arg, print_only="--print" in sys.argv))
+    ap = argparse.ArgumentParser(description="High-dividend tech stock valuation monitor v2.1")
+    ap.add_argument("--date", default=None, help="Target date YYYY-MM-DD")
+    ap.add_argument("--print", dest="print_only", action="store_true", help="Print markdown without writing files")
+    args = ap.parse_args()
+    raise SystemExit(run(target_date=args.date, print_only=args.print_only))

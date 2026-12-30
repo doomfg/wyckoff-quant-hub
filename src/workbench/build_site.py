@@ -108,6 +108,11 @@ def build() -> dict[str, Any]:
         # 3. Wyckoff scans + paper trading
         scan_dir = DATA_ROOT / "wyckoff" / "scans"
         paper_dir = DATA_ROOT / "wyckoff" / "paper"
+        trades = _read_jsonl(paper_dir / "trades.jsonl", limit=300)
+        trades_rev = list(reversed(trades))
+        all_shadows = _read_jsonl(paper_dir / "shadows.jsonl", limit=500)
+        paper_state = _read_json(paper_dir / "latest_state.json") or {}
+        init_cash = float(paper_state.get("init_cash") or 1_000_000.0)
         nav_rows: list[dict[str, Any]] = []
         nav_csv = paper_dir / "nav.csv"
         if nav_csv.exists():
@@ -119,14 +124,10 @@ def build() -> dict[str, Any]:
                             "nav": float(r["nav"]),
                             "cash": float(r["cash"]),
                             "mv": float(r["mv"]),
-                            "ret_pct": round((float(r["nav"]) / 1_000_000.0 - 1) * 100, 2),
+                            "ret_pct": round((float(r["nav"]) / init_cash - 1) * 100, 2),
                         })
                     except Exception:
                         continue
-        trades = _read_jsonl(paper_dir / "trades.jsonl", limit=300)
-        trades_rev = list(reversed(trades))
-        all_shadows = _read_jsonl(paper_dir / "shadows.jsonl", limit=500)
-        paper_state = _read_json(paper_dir / "latest_state.json") or {}
 
         wy_dates_set: set[str] = set()
         scans_by_date: dict[str, dict[str, Any]] = {}

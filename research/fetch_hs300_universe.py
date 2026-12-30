@@ -33,7 +33,6 @@ DATA_45_DIR = REPO_ROOT / "data" / "market"
 OUT_DIR = REPO_ROOT / "research" / "data_hs300"
 AUDIT_PATH = REPO_ROOT / "research" / "hs300_data_audit.json"
 CSV_HEADER = ["date", "open", "close", "high", "low", "vol", "turnover", "amount"]
-OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def detect_board(code: str) -> str:
@@ -74,7 +73,7 @@ def fetch_hs300_constituents() -> list[dict[str, Any]]:
             "name": name,
             "board": detect_board(code),
             "min_lot": 200 if code.startswith("sh688") else 100,
-            "limit_pct": 20 if code.startswith(("sh688", "sz300", "sz301")) else 10,
+            "limit_pct": 20 if code.startswith(("sh688", "sz300", "sz301", "sz302")) else 10,
         })
     stocks.sort(key=lambda x: x["code"])
     assert len(stocks) == 300, f"Expected 300 HS300 stocks, got {len(stocks)}"
@@ -210,15 +209,18 @@ def fetch_one(code: str, name: str, end_str: str, today_s: str, closed: bool) ->
 
 
 def main() -> int:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     today_s = sh_today_str()
     end_str = sh_today().strftime("%Y%m%d")
     closed = is_market_closed_sh()
 
     if UNI_HS300_PATH.exists():
-        hs300 = json.load(open(UNI_HS300_PATH, encoding="utf-8"))["stocks"]
+        with open(UNI_HS300_PATH, encoding="utf-8") as fp:
+            hs300 = json.load(fp)["stocks"]
     else:
         hs300 = fetch_hs300_constituents()
-    uni45 = json.load(open(UNI_45_PATH, encoding="utf-8"))["stocks"]
+    with open(UNI_45_PATH, encoding="utf-8") as fp:
+        uni45 = json.load(fp)["stocks"]
 
     union: dict[str, str] = {}
     for s in hs300:

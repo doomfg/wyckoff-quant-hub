@@ -26,7 +26,6 @@ from bs4 import BeautifulSoup
 BOOKS_RAW = Path(__file__).resolve().parent / "books_raw"
 BOOKS_TEXT = Path(__file__).resolve().parent / "books_text"
 MANIFEST_OUT = Path(__file__).resolve().parent / "books_corpus_manifest.json"
-BOOKS_TEXT.mkdir(parents=True, exist_ok=True)
 
 BOOKS = [
     ("book_compendium.epub", "威科夫理论大全集（理查德·D·威科夫）", "epub"),
@@ -191,15 +190,16 @@ def extract_pdf_ocr(path: Path, title: str, dpi: int = 120, max_pages: int | Non
 
     done_pages: dict[int, dict[str, Any]] = {}
     if ckpt.exists():
-        for line in open(ckpt, encoding="utf-8"):
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                rec = json.loads(line)
-                done_pages[int(rec["page"])] = rec
-            except Exception:
-                continue
+        with open(ckpt, encoding="utf-8") as ck_fp:
+            for line in ck_fp:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                    done_pages[int(rec["page"])] = rec
+                except Exception:
+                    continue
 
     todo = [(str(path), i, dpi) for i in range(total_pages) if (i + 1) not in done_pages]
     if max_pages is not None and len(todo) > max_pages:
@@ -261,18 +261,21 @@ def extract_pdf_ocr(path: Path, title: str, dpi: int = 120, max_pages: int | Non
 
 
 def main() -> None:
-    import sys
-    only = None
-    max_pages = None
-    if "--only" in sys.argv:
-        only = set(sys.argv[sys.argv.index("--only") + 1].split(","))
-    if "--max-pages" in sys.argv:
-        max_pages = int(sys.argv[sys.argv.index("--max-pages") + 1])
+    import argparse
+
+    BOOKS_TEXT.mkdir(parents=True, exist_ok=True)
+    ap = argparse.ArgumentParser(description="Extract Wyckoff reference book corpus")
+    ap.add_argument("--only", default=None, help="Comma-separated book stems")
+    ap.add_argument("--max-pages", type=int, default=None, help="Max OCR pages per batch")
+    args = ap.parse_args()
+    only = set(args.only.split(",")) if args.only else None
+    max_pages = args.max_pages
     existing = {}
     if MANIFEST_OUT.exists():
         try:
-            for item in json.load(open(MANIFEST_OUT, encoding="utf-8")):
-                existing[item["file"]] = item
+            with open(MANIFEST_OUT, encoding="utf-8") as fp:
+                for item in json.load(fp):
+                    existing[item["file"]] = item
         except Exception:
             existing = {}
 

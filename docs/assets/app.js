@@ -107,13 +107,14 @@
     const polWarn = pa.needs_review ? 1 : 0;
     const wlTotal = Number(wlH.total_stocks || 0);
     const wlApiFail = wlTotal > 0 ? (
-      (Number(wlH.quotes_ok ?? wlTotal) < wlTotal ? 1 : 0) +
-      (Number(wlH.income_ok ?? wlTotal) < wlTotal ? 1 : 0) +
-      (Number(wlH.balance_ok ?? wlTotal) < wlTotal ? 1 : 0) +
-      (Number(wlH.cashflow_ok ?? wlTotal) < wlTotal ? 1 : 0) +
-      (Number(wlH.cpd_ok ?? wlTotal) < wlTotal ? 1 : 0) +
-      (Number(wlH.dividend_ok ?? wlTotal) < wlTotal ? 1 : 0) +
-      (Number(wlH.refi_ok ?? wlTotal) < wlTotal ? 1 : 0)
+      (wlH.quotes_ok == null || Number(wlH.quotes_ok) < wlTotal ? 1 : 0) +
+      (wlH.income_ok == null || Number(wlH.income_ok) < wlTotal ? 1 : 0) +
+      (wlH.balance_ok == null || Number(wlH.balance_ok) < wlTotal ? 1 : 0) +
+      (wlH.cashflow_ok == null || Number(wlH.cashflow_ok) < wlTotal ? 1 : 0) +
+      (wlH.cpd_ok == null || Number(wlH.cpd_ok) < wlTotal ? 1 : 0) +
+      (wlH.dividend_ok == null || Number(wlH.dividend_ok) < wlTotal ? 1 : 0) +
+      (wlH.refi_ok == null || Number(wlH.refi_ok) < wlTotal ? 1 : 0) +
+      (wlH.wyckoff_ok == null || Number(wlH.wyckoff_ok) < wlTotal ? 1 : 0)
     ) : 0;
     const wlErrCnt = (wlH.errors || []).length;
     const wlStaleOv = (wlH.stale_overrides || []).length;
@@ -680,7 +681,7 @@
           <td class="num" title="${esc(buyTip)}"><strong>${fmt(r.buy_price)}</strong><div class="muted small">重仓 ${fmt(r.heavy_price)}</div></td>
           <td style="white-space:nowrap">
             <div class="small ${isFin(r.dist_to_buy_pct) && Number(r.dist_to_buy_pct) <= 0 ? 'down' : ''}"><strong>${fmtSigned(r.dist_to_buy_pct, 1, '%')}</strong> <span class="muted">(${esc(r.range_label)})</span></div>
-            <span class="range-bar" title="重仓 ${r.heavy_price} | 买入 ${r.buy_price} | 上沿 ${r.watch_high}"><span class="range-zone" style="left:${zL}%;width:${zW}%"></span><span class="range-pin" style="left:${pin}%"></span></span>
+            <span class="range-bar" title="${esc(`重仓 ${r.heavy_price} | 买入 ${r.buy_price} | 上沿 ${r.watch_high}`)}"><span class="range-zone" style="left:${zL}%;width:${zW}%"></span><span class="range-pin" style="left:${pin}%"></span></span>
           </td>
           <td class="small">${esc(r.val_metric)}<div class="muted" style="font-size:11px">${esc(r.est_source || '')}${esc(pegLine)}${esc(yoyLine)}</div></td>
           <td class="num" title="${esc(divTip)}"><strong>${divMain}</strong><div class="muted" style="font-size:11px">${esc(paySub)}</div></td>

@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import sys
@@ -707,10 +708,12 @@ def _run_one_day(
         )
         S.append(f"- 大盘背景：{regime['regime_label']}（仓位系数 {regime.get('regime_slot_scale', 1.0)}x）")
     if breadth:
+        db5 = breadth.get("delta_b5")
+        db5_txt = f"{db5:+d}" if isinstance(db5, (int, float)) else "-"
         S.append(
             f"- 四线宽度（HS300）：Pos1={breadth.get('pos1')} Pos2={breadth.get('pos2')} "
             f"Pos3={breadth.get('pos3')} Pos4={breadth.get('pos4')} | 比值={breadth.get('breadth_ratio')} "
-            f"5日Δ={breadth.get('delta_b5'):+d} | {breadth.get('label')}"
+            f"5日Δ={db5_txt} | {breadth.get('label')}"
         )
 
     S += ["", "## 今日 v6 通过信号（DistVeto + RS）", ""]
@@ -809,6 +812,9 @@ def run(target_date: str | None = None, force: bool = False, init_only: bool = F
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    dt_arg = args[args.index("--date") + 1] if "--date" in args else None
-    run(target_date=dt_arg, force="--force" in args, init_only="--init" in args)
+    ap = argparse.ArgumentParser(description="Wyckoff v6 daily paper trading engine")
+    ap.add_argument("--date", default=None, help="Target trading date YYYY-MM-DD")
+    ap.add_argument("--force", action="store_true", help="Force rerun from pre-day checkpoint")
+    ap.add_argument("--init", dest="init_only", action="store_true", help="Initialize empty account")
+    args = ap.parse_args()
+    run(target_date=args.date, force=args.force, init_only=args.init_only)
