@@ -84,25 +84,25 @@ def parse(title: str, text: str):
         r"(\d{4})年\s*(\d{1,2})\s*月", title
     )
     month = "%s%02d" % (m.group(1), int(m.group(2))) if m else None
-    rev = re.search(r"营业收入\s*([\d.]+)\s*万亿元[^。；]{0,20}?同比(增长|下降)\s*([\d.]+)\s*%", text)
-    rev2 = re.search(r"营业收入[^。；]{0,30}?同比(增长|下降)\s*([\d.]+)\s*%", text)
-    inv = re.search(r"产成品存货\s*([\d.]+)\s*万亿元[^。；]{0,20}?(增长|下降)\s*([\d.]+)\s*%", text)
-    inv2 = re.search(r"产成品存货[^。；]{0,30}?(增长|下降)\s*([\d.]+)\s*%", text)
+    rev = re.search(r"营业收入\s*([\d.]+)\s*万亿元[^。；]{0,20}?同比(增长|下降|持平)\s*([\d.]*)\s*%?", text)
+    rev2 = re.search(r"营业收入[^。；]{0,30}?同比(增长|下降|持平)\s*([\d.]*)\s*%?", text)
+    inv = re.search(r"产成品存货\s*([\d.]+)\s*万亿元[^。；]{0,20}?(增长|下降|持平)\s*([\d.]*)\s*%?", text)
+    inv2 = re.search(r"产成品存货[^。；]{0,30}?(增长|下降|持平)\s*([\d.]*)\s*%?", text)
 
     rev_yi = round(float(rev.group(1)) * 10000, 1) if rev else None
     inv_yi = round(float(inv.group(1)) * 10000, 1) if inv else None
 
     if rev:
-        rev_yoy = float(rev.group(3)) * (-1 if rev.group(2) == "下降" else 1)
+        rev_yoy = 0.0 if rev.group(2) == "持平" else (float(rev.group(3)) * (-1 if rev.group(2) == "下降" else 1) if rev.group(3) else None)
     elif rev2:
-        rev_yoy = float(rev2.group(2)) * (-1 if rev2.group(1) == "下降" else 1)
+        rev_yoy = 0.0 if rev2.group(1) == "持平" else (float(rev2.group(2)) * (-1 if rev2.group(1) == "下降" else 1) if rev2.group(2) else None)
     else:
         rev_yoy = None
 
     if inv:
-        inv_yoy = float(inv.group(3)) * (-1 if inv.group(2) == "下降" else 1)
+        inv_yoy = 0.0 if inv.group(2) == "持平" else (float(inv.group(3)) * (-1 if inv.group(2) == "下降" else 1) if inv.group(3) else None)
     elif inv2:
-        inv_yoy = float(inv2.group(2)) * (-1 if inv2.group(1) == "下降" else 1)
+        inv_yoy = 0.0 if inv2.group(1) == "持平" else (float(inv2.group(2)) * (-1 if inv2.group(1) == "下降" else 1) if inv2.group(2) else None)
     else:
         inv_yoy = None
     return month, rev_yi, rev_yoy, inv_yi, inv_yoy

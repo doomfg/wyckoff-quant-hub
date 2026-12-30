@@ -165,6 +165,7 @@ class Position:
     realized_pnl_part: float = 0.0
     fee_part: float = 0.0
     last_valid_hfq: float = 0.0
+    init_cost_cash: float = 0.0
 
 
 def _compute_metrics(
@@ -352,8 +353,8 @@ def simulate_portfolio(
         total_fees += fee
         fees_by_t[t] += fee
         pnl = (gross - fee) - pos.cost_cash + pos.realized_pnl_part
-        # total return on initial deployed capital (accounts for prior half sale)
-        init_cap = pos.cost_cash if not pos.halved else (pos.cost_cash * 2.0)
+        # total return on immutable initial deployed capital (FIX-40: exact on odd-lot half-sell)
+        init_cap = pos.init_cost_cash if pos.init_cost_cash > 0 else pos.cost_cash
         tot_ret = pnl / max(init_cap, 1e-9)
         closed_pnls.append(pnl)
         closed_rets.append(tot_ret)
@@ -477,6 +478,7 @@ def simulate_portfolio(
                     highest_hfq=entry_hfq,
                     is_breakout=is_bo,
                     last_valid_hfq=entry_hfq,
+                    init_cost_cash=gross + fee,
                 )
         queued_entries = []
 

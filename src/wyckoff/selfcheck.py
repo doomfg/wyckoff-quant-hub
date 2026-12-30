@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import sys
@@ -31,9 +32,10 @@ MAX_POSITIONS = 5
 
 
 def main() -> int:
-    stage = "post-plan"
-    if "--stage" in sys.argv:
-        stage = sys.argv[sys.argv.index("--stage") + 1]
+    ap = argparse.ArgumentParser(description="Wyckoff v6 paper trading daily self-check")
+    ap.add_argument("--stage", default="post-plan", help="Check stage (e.g. post-plan)")
+    args = ap.parse_args()
+    stage = args.stage
 
     errs: list[str] = []
     u_meta = load_universe()
@@ -75,7 +77,11 @@ def main() -> int:
         if p.get("entry_date") == today and p.get("days", 0) > 1:
             errs.append(f"{c} 当日买入 days={p.get('days')}")
 
-    rows = list(csv.DictReader(open(NAV_PATH, encoding="utf-8"))) if NAV_PATH.exists() else []
+    if NAV_PATH.exists():
+        with open(NAV_PATH, encoding="utf-8") as fp:
+            rows = list(csv.DictReader(fp))
+    else:
+        rows = []
     nav_map = {r["date"]: r for r in rows}
     if today not in nav_map:
         errs.append(f"nav.csv 缺 {today}")

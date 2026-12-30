@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -23,14 +24,12 @@ from src.common.market_data import (
     load_status,
     load_universe,
     read_csv_bars,
-    universe_map,
     update_all,
 )
 from src.common.json_utils import dump_json, should_update_latest
-from src.common.tz import is_market_closed_sh, is_weekday_sh, sh_timestamp, sh_today_str
+from src.common.tz import is_market_closed_sh, sh_timestamp, sh_today_str
 
 SCANS_DIR = REPO_ROOT / "data" / "wyckoff" / "scans_v5"
-SCANS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def prep_indicators(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -237,5 +236,8 @@ def run(do_update: bool = False, target_date: str | None = None) -> dict[str, An
 
 
 if __name__ == "__main__":
-    dt_arg = sys.argv[sys.argv.index("--date") + 1] if "--date" in sys.argv else None
-    run(do_update="--update" in sys.argv, target_date=dt_arg)
+    ap = argparse.ArgumentParser(description="Legacy Wyckoff v5 daily scan (isolated output)")
+    ap.add_argument("--date", default=None, help="Target date YYYY-MM-DD")
+    ap.add_argument("--update", action="store_true", help="Refresh market data before scanning")
+    args = ap.parse_args()
+    run(do_update=args.update, target_date=args.date)

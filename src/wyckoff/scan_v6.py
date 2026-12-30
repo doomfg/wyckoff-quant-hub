@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import statistics
@@ -27,7 +28,6 @@ from src.common.market_data import benchmark_code, load_status, load_universe, r
 from src.common.tz import sh_timestamp
 
 SCANS_DIR = REPO_ROOT / "data" / "wyckoff" / "scans"
-SCANS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def prep_indicators(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -317,7 +317,7 @@ def compute_breadth_4line(
         bench_dates[max(0, idx_t - 10)],
     ]
     counts: dict[str, list[int]] = {d: [0, 0, 0, 0] for d in sample_dates}
-    date_set = set(sample_dates)
+    active_by_d: dict[str, int] = {d: 0 for d in sample_dates}
     active_stocks = 0
 
     for _code, rows in data_hs300.items():
@@ -325,8 +325,17 @@ def compute_breadth_4line(
             continue
         active_stocks += 1
         lt = 0  # 0 neutral, 2 long up, 4 long down
+        st = 0
+        # Walk causal states forward and forward-fill each sample_date with latest bar <= sample_date (FIX-38)
+        states_at: dict[str, tuple[int, int]] = {}
+        sample_sorted = sorted(set(sample_dates))
+        s_ptr = 0
         for r in rows:
             d = r["date"]
+            while s_ptr < len(sample_sorted) and sample_sorted[s_ptr] < d:
+                if states_at:
+                    states_at[sample_sorted[s_ptr]] = (st, lt)
+                s_ptr += 1
             if d > target_date:
                 break
             m60, m10 = r.get("ma60"), r.get("ma10")
@@ -348,19 +357,33 @@ def compute_breadth_4line(
                 elif c < m10 and r10 <= -0.04:
                     st = 3
 
-            if d in date_set:
-                if st == 1:
-                    counts[d][0] += 1
-                if lt == 2:
-                    counts[d][1] += 1
-                if st == 3:
-                    counts[d][2] += 1
-                if lt == 4:
-                    counts[d][3] += 1
+            states_at["__last__"] = (st, lt)
+            while s_ptr < len(sample_sorted) and sample_sorted[s_ptr] == d:
+                states_at[sample_sorted[s_ptr]] = (st, lt)
+                s_ptr += 1
+        while s_ptr < len(sample_sorted):
+            if "__last__" in states_at:
+                states_at[sample_sorted[s_ptr]] = states_at["__last__"]
+            s_ptr += 1
+
+        for sd in sample_dates:
+            if sd not in states_at:
+                continue
+            s_val, l_val = states_at[sd]
+            active_by_d[sd] += 1
+            if s_val == 1:
+                counts[sd][0] += 1
+            if l_val == 2:
+                counts[sd][1] += 1
+            if s_val == 3:
+                counts[sd][2] += 1
+            if l_val == 4:
+                counts[sd][3] += 1
 
     c0 = counts[sample_dates[0]]
     c5 = counts[sample_dates[1]]
     c10 = counts[sample_dates[2]]
+    denom0 = max(1, active_by_d[sample_dates[0]])
     ratio = round(c0[1] / (c0[3] + 1.0), 2)
     delta_b5 = (c0[1] - c5[1]) - (c0[3] - c5[3])
     delta_b10 = (c0[1] - c10[1]) - (c0[3] - c10[3])
@@ -375,10 +398,15 @@ def compute_breadth_4line(
     return {
         "date": sample_dates[0],
         "sample_size": active_stocks,
+        "active_count": active_by_d[sample_dates[0]],
         "pos1": c0[0],
         "pos2": c0[1],
         "pos3": c0[2],
         "pos4": c0[3],
+        "pos1_pct": round(c0[0] / denom0 * 100.0, 1),
+        "pos2_pct": round(c0[1] / denom0 * 100.0, 1),
+        "pos3_pct": round(c0[2] / denom0 * 100.0, 1),
+        "pos4_pct": round(c0[3] / denom0 * 100.0, 1),
         "breadth_ratio": ratio,
         "delta_b5": delta_b5,
         "delta_b10": delta_b10,
@@ -613,6 +641,9 @@ def scan(target_date: str | None = None) -> dict[str, Any]:
         ),
     }
 
+    if not canonical:
+        raise RuntimeError("Unable to determine canonical scan date")
+    SCANS_DIR.mkdir(parents=True, exist_ok=True)
     atomic_write_json(SCANS_DIR / f"{canonical}.json", payload, ensure_ascii=False, indent=2)
     if should_update_latest(SCANS_DIR / "latest.json", canonical, target_date):
         atomic_write_json(SCANS_DIR / "latest.json", payload, ensure_ascii=False, indent=2)
@@ -627,5 +658,7 @@ def scan(target_date: str | None = None) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    dt_arg = sys.argv[sys.argv.index("--date") + 1] if "--date" in sys.argv else None
-    scan(target_date=dt_arg)
+    ap = argparse.ArgumentParser(description="Wyckoff v6 daily universe scan")
+    ap.add_argument("--date", default=None, help="Target trading date YYYY-MM-DD")
+    args = ap.parse_args()
+    scan(target_date=args.date)

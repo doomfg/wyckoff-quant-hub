@@ -12,7 +12,6 @@ import json
 import os
 import re
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -26,8 +25,6 @@ BASE = REPO_ROOT / "data" / "bottom"
 DATA_DIR = BASE / "data_v2"
 REP_DIR = BASE / "reports_v2"
 CACHE_CSI = BASE / ".csi_history.json"
-DATA_DIR.mkdir(parents=True, exist_ok=True)
-REP_DIR.mkdir(parents=True, exist_ok=True)
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
@@ -369,6 +366,8 @@ def fetch_lpr_status() -> dict[str, Any]:
 
 
 def run(strict_date: bool = False) -> int:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    REP_DIR.mkdir(parents=True, exist_ok=True)
     today = sh_today()
     today_s = today.isoformat()
     health: dict[str, str] = {}
@@ -411,8 +410,16 @@ def run(strict_date: bool = False) -> int:
         health["margin"] = f"err:{type(e).__name__}"
 
     # ============ ① 信贷 25 ============
-    m1 = [v for v in (safe_float(x.get("CURRENCY_SAME")) for x in reversed(m1rows)) if v is not None]
-    m2 = [v for v in (safe_float(x.get("BASIC_CURRENCY_SAME")) for x in reversed(m1rows)) if v is not None]
+    # Extract aligned (m1, m2) pairs from the same row so scissors gap never mixes months (FIX-39)
+    m1_m2_pairs: list[tuple[float, float]] = []
+    m1: list[float] = []
+    for x in reversed(m1rows):
+        v1 = safe_float(x.get("CURRENCY_SAME"))
+        v2 = safe_float(x.get("BASIC_CURRENCY_SAME"))
+        if v1 is not None:
+            m1.append(v1)
+        if v1 is not None and v2 is not None:
+            m1_m2_pairs.append((v1, v2))
     m1_now = m1[-1] if m1 else None
     m1_up_months = months_improving(m1) if m1 else 0
     if m1_now is None:
@@ -514,10 +521,10 @@ def run(strict_date: bool = False) -> int:
     # ============ ④ 政策落地 11 ============
     direct_raw = sum(e["score"] * e["direct"] / 3.0 for e in ev)
     s_direct = min(7.0, direct_raw * 7.0 / 10.0)
-    m1m2 = (m1_now - m2[-1]) if (m1_now is not None and m2) else None
+    m1m2 = (m1_m2_pairs[-1][0] - m1_m2_pairs[-1][1]) if m1_m2_pairs else None
     s_trans = 0
-    if len(m1) >= 3 and len(m2) >= 3:
-        gaps = [m1[-i] - m2[-i] for i in (1, 2, 3)]
+    if len(m1_m2_pairs) >= 3:
+        gaps = [m1_m2_pairs[-i][0] - m1_m2_pairs[-i][1] for i in (1, 2, 3)]
         if gaps[0] > gaps[1] > gaps[2]:
             s_trans = 4
         elif gaps[0] > gaps[1]:
@@ -543,9 +550,13 @@ def run(strict_date: bool = False) -> int:
     except Exception as e:
         health["below_net_asset"] = f"fallback({type(e).__name__})"
 
-    if len(amts) >= 60:
-        amt_ratio = amts[-1] / (sum(amts[-60:]) / 60)
-        s_amt = 4 if amt_ratio < 0.7 else 3 if amt_ratio < 0.85 else 2 if amt_ratio < 1.0 else 1 if amt_ratio < 1.3 else 0
+    if len(amts) >= 61:
+        prev60_avg = sum(amts[-61:-1]) / 60.0
+        amt_ratio = (amts[-1] / prev60_avg) if prev60_avg > 0 else None
+        s_amt = (
+            (4 if amt_ratio < 0.7 else 3 if amt_ratio < 0.85 else 2 if amt_ratio < 1.0 else 1 if amt_ratio < 1.3 else 0)
+            if amt_ratio is not None else 0
+        )
     else:
         amt_ratio = None
         s_amt = 0

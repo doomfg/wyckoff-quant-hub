@@ -15,6 +15,7 @@ Key features:
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import io
 import json
@@ -42,12 +43,14 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 
 
 def load_universe() -> dict[str, Any]:
     """Load merged 336-stock universe (HS300 ∪ Pool45) with pool membership tags."""
-    u45 = json.load(open(CONFIG_UNIVERSE_45, encoding="utf-8"))
+    with open(CONFIG_UNIVERSE_45, encoding="utf-8") as fp:
+        u45 = json.load(fp)
     bench = u45.get("benchmark") or {"code": "sh000300", "name": "沪深300"}
 
     hs_map: dict[str, dict[str, Any]] = {}
     if CONFIG_UNIVERSE_HS300.exists():
-        u300 = json.load(open(CONFIG_UNIVERSE_HS300, encoding="utf-8"))
+        with open(CONFIG_UNIVERSE_HS300, encoding="utf-8") as fp:
+            u300 = json.load(fp)
         for s in u300.get("stocks", []):
             hs_map[s["code"]] = dict(s)
 
@@ -656,12 +659,12 @@ def _check_update_health(
 
 
 def main() -> int:
-    days = 90
-    workers = 6
-    if "--days" in sys.argv:
-        days = int(sys.argv[sys.argv.index("--days") + 1])
-    if "--workers" in sys.argv:
-        workers = int(sys.argv[sys.argv.index("--workers") + 1])
+    ap = argparse.ArgumentParser(description="Update HS300 + Pool45 daily market data CSVs")
+    ap.add_argument("--days", type=int, default=90, help="Lookback window in calendar days")
+    ap.add_argument("--workers", type=int, default=6, help="Concurrent fetch worker count")
+    args = ap.parse_args()
+    days = args.days
+    workers = args.workers
     t0 = time.time()
     st = update_all(days=days, max_workers=workers)
     print(

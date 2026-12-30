@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import time
@@ -231,9 +232,14 @@ def _collect_targets(scan: dict[str, Any], acc: dict[str, Any]) -> list[tuple[st
 def run(target_date: str | None = None) -> dict[str, Any]:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     scan_path = (SCANS_DIR / f"{target_date}.json") if target_date else (SCANS_DIR / "latest.json")
-    scan = json.load(open(scan_path, encoding="utf-8"))
+    with open(scan_path, encoding="utf-8") as fp:
+        scan = json.load(fp)
     dt = str(scan["date"])
-    acc = json.load(open(ACC_PATH, encoding="utf-8")) if ACC_PATH.exists() else {}
+    if ACC_PATH.exists():
+        with open(ACC_PATH, encoding="utf-8") as fp:
+            acc = json.load(fp)
+    else:
+        acc = {}
     uni = universe_map()
 
     targets = _collect_targets(scan, acc)
@@ -254,7 +260,7 @@ def run(target_date: str | None = None) -> dict[str, Any]:
             res["date"] = dt
             return code, res, None
         except Exception as e:
-            return code, None, f"{type(e).__name__}"
+            return code, None, f"{type(e).__name__}:{str(e)[:80]}"
 
     if targets:
         with ThreadPoolExecutor(max_workers=4) as ex:
@@ -302,6 +308,8 @@ def run(target_date: str | None = None) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    dt_arg = sys.argv[sys.argv.index("--date") + 1] if "--date" in sys.argv else None
-    res_payload = run(target_date=dt_arg)
+    ap = argparse.ArgumentParser(description="Wyckoff 5m intraday critical-day audit")
+    ap.add_argument("--date", default=None, help="Target date YYYY-MM-DD")
+    args = ap.parse_args()
+    res_payload = run(target_date=args.date)
     raise SystemExit(1 if res_payload.get("target_count", 0) > 0 and res_payload.get("audited_count", 0) == 0 else 0)
