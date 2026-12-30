@@ -133,7 +133,21 @@ class TestPhase0Fixes(unittest.TestCase):
             if p.stem != "sh000300"
             and market_data._has_corrupted_history(market_data.read_csv_bars(p.stem), p.stem, is_index=False)
         ]
-        self.assertEqual(len(flagged), 18, f"Expected 18 Sina-truncated CSVs, got {len(flagged)}: {flagged}")
+        # The 2026-12-30 daily pipeline auto-healed all 18 previously Sina-truncated CSVs.
+        self.assertEqual(flagged, [], f"Expected 0 corrupted CSVs in data/market/, got {len(flagged)}: {flagged}")
+
+        # Verify corruption detector synthetically across all 3 failure modes
+        trunc_bars = _gen_bars(240, start_px=10.0)
+        self.assertTrue(market_data._has_corrupted_history(trunc_bars, "sh600001", is_index=False))
+
+        cliff_bars = _gen_bars(300, start_px=10.0)
+        cliff_bars[280]["c"] = cliff_bars[279]["c"] * 0.70
+        self.assertTrue(market_data._has_corrupted_history(cliff_bars, "sh600001", is_index=False))
+
+        idx_seam = _gen_bars(20, start_px=4000.0)
+        for b in idx_seam[10:]:
+            b["v"] = b["v"] / 100.0
+        self.assertTrue(market_data._has_corrupted_history(idx_seam, "sh000300", is_index=True))
 
     def test_fix16_tencent_index_mult_and_canonical_date_and_no_amount_fallback(self) -> None:
         payload = {
