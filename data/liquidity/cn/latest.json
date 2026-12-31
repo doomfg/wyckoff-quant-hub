@@ -1,32 +1,32 @@
 {
-  "date": "2026-12-30",
-  "data_date": "2026-12-30",
-  "generated_at": "2026-12-30 22:20:15",
+  "date": "2026-12-31",
+  "data_date": "2026-12-31",
+  "generated_at": "2026-12-31 19:19:39",
   "overall_status": "ok",
-  "overall_label": "宽松",
+  "overall_label": "中性",
   "disturbance_tags": [
     "季末跨季扰动"
   ],
-  "summary": "DR007 1.38%（DR001相对隔夜逆回购 -1bp）｜FR007−FDR007 +3bp｜GC007 1.51%｜中美10Y利差 -351bp。提示：季末跨季扰动，单日波动勿误判政策转向。",
+  "summary": "DR007 1.52%（DR001相对隔夜逆回购 +9bp）｜FR007−FDR007 +6bp｜GC007 1.32%｜中美10Y利差 -350bp。提示：季末跨季扰动，单日波动勿误判政策转向。",
   "key": {
     "omo_anchor": 1.25,
     "anchor_tenor": "on",
     "dr_ref_name": "DR001",
-    "dr001": 1.2442,
-    "dr007": 1.3838,
-    "dr_dev_bp": -0.6,
-    "fr007": 1.4304,
-    "fdr007": 1.4,
-    "r_dr_bp": 3.0,
-    "gc001": 1.58,
-    "gc007": 1.51,
-    "gc_dr_bp": 12.6,
-    "ncd_1y_proxy": 1.3894,
+    "dr001": 1.337,
+    "dr007": 1.5157,
+    "dr_dev_bp": 8.7,
+    "fr007": 1.58,
+    "fdr007": 1.52,
+    "r_dr_bp": 6.0,
+    "gc001": 1.215,
+    "gc007": 1.325,
+    "gc_dr_bp": -19.1,
+    "ncd_1y_proxy": 1.3951,
     "m1_yoy": 4.2,
     "m2_yoy": 7.1,
-    "cn10y": 1.5589,
-    "us10y": 5.07,
-    "cn_us_bp": -351.0
+    "cn10y": 1.5641,
+    "us10y": 5.06,
+    "cn_us_bp": -350.0
   },
   "tiers": [
     {
@@ -66,7 +66,7 @@
       "code": "OMO_RATE",
       "name": "央行隔夜逆回购利率",
       "value": "1.25%",
-      "detail": "隔夜 1.25% 2115亿",
+      "detail": "隔夜 1.25% 9935亿",
       "status": "ok",
       "freq": "每交易日",
       "source": "中国人民银行"
@@ -95,11 +95,11 @@
       "tier": "L2 央行投放",
       "code": "OMO_AMT",
       "name": "公开市场当日操作量",
-      "value": "2115 亿元",
-      "detail": "近5次累计 4470 亿",
+      "value": "9935 亿元",
+      "detail": "近5次累计 13820 亿",
       "status": "ok",
       "freq": "每交易日",
-      "source": "央行 (2026-12-30)"
+      "source": "央行 (2026-12-31)"
     },
     {
       "tier": "L2 央行投放",
@@ -115,51 +115,51 @@
       "tier": "L3 货币市场",
       "code": "DR001_007",
       "name": "DR001 / DR007（银行间）",
-      "value": "1.24% / 1.38%",
-      "detail": "DR001相对隔夜逆回购 -1bp",
+      "value": "1.34% / 1.52%",
+      "detail": "DR001相对隔夜逆回购 +9bp",
       "status": "ok",
       "freq": "每交易日",
-      "source": "CFETS (2026-12-30)"
+      "source": "CFETS (2026-12-31)"
     },
     {
       "tier": "L3 货币市场",
       "code": "R_DR_SP",
       "name": "FR007 − FDR007 分层利差",
-      "value": "+3 bp",
-      "detail": "FR007 1.43% vs FDR007 1.40%",
+      "value": "+6 bp",
+      "detail": "FR007 1.58% vs FDR007 1.52%",
       "status": "ok",
       "freq": "每交易日",
-      "source": "CFETS (2026-12-30)"
+      "source": "CFETS (2026-12-31)"
     },
     {
       "tier": "L3 货币市场",
       "code": "GC001_007",
       "name": "GC001 / GC007（交易所）",
-      "value": "1.58% / 1.51%",
-      "detail": "GC007−DR007 +13bp",
+      "value": "1.22% / 1.32%",
+      "detail": "GC007−DR007 -19bp",
       "status": "ok",
       "freq": "每交易日",
-      "source": "上交所 (2026-12-30)"
+      "source": "上交所 (2026-12-31)"
     },
     {
       "tier": "L3 货币市场",
       "code": "SHIBOR",
       "name": "Shibor O/N · 1W · 3M",
-      "value": "1.25% / 1.38% / 1.38%",
+      "value": "1.36% / 1.47% / 1.38%",
       "detail": "银行无担保拆借报价",
       "status": "ok",
       "freq": "每交易日",
-      "source": "CFETS (2026-12-30)"
+      "source": "CFETS (2026-12-31)"
     },
     {
       "tier": "L4 银行负债",
       "code": "NCD_PROXY",
       "name": "AAA商行债1Y [代理 NCD]",
-      "value": "1.39%",
-      "detail": "较DR007利差 +1bp",
+      "value": "1.40%",
+      "detail": "较DR007利差 -12bp",
       "status": "ok",
       "freq": "每交易日",
-      "source": "中债 (2026-12-30)"
+      "source": "中债 (2026-12-31)"
     },
     {
       "tier": "L4 银行负债",
@@ -215,11 +215,11 @@
       "tier": "L6 跨境锚",
       "code": "CN_US_10Y",
       "name": "中债10Y / 中美10Y利差",
-      "value": "1.56% / -351bp",
-      "detail": "CN 10Y-2Y +49bp | US10Y 5.07%(2026-12-29)",
+      "value": "1.56% / -350bp",
+      "detail": "CN 10Y-2Y +46bp | US10Y 5.06%(2026-12-30)",
       "status": "ok",
       "freq": "每交易日",
-      "source": "东财 (2026-12-30)"
+      "source": "东财 (2026-12-31)"
     }
   ],
   "data_health": {

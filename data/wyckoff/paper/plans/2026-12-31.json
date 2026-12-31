@@ -1,0 +1,43 @@
+{
+  "version": "v6",
+  "plan_id": "plan-2026-12-31",
+  "date": "2026-12-31",
+  "for_date": "next_trading_day",
+  "generated_at": "2026-12-31 19:18:18",
+  "regime_slot_scale": 0.5,
+  "max_positions": 5,
+  "gate": "v6 命中 6 信号（拦截 2），拟挂单 2 笔（余槽 2/5 · 0.5x降半仓(HS300<MA60)）",
+  "orders": [
+    {
+      "code": "sh600233",
+      "name": "圆通速递",
+      "pool_tag": "HS300",
+      "sector": "",
+      "type": "limit_buy",
+      "price": 19.57,
+      "amount": 101693.88,
+      "stop": 18.21,
+      "hold_days": 13,
+      "rs_down_60_pct": 0.56,
+      "rv20_pct": 28.3,
+      "regime_slot_scale": 0.5,
+      "note": "B1三高确认·HS300·13日"
+    },
+    {
+      "code": "sh600875",
+      "name": "东方电气",
+      "pool_tag": "HS300",
+      "sector": "",
+      "type": "limit_buy",
+      "price": 20.7,
+      "amount": 101693.88,
+      "stop": 19.51,
+      "hold_days": 25,
+      "rs_down_60_pct": -0.51,
+      "rv20_pct": 23.7,
+      "regime_slot_scale": 0.5,
+      "note": "A起涨点·HS300·25日"
+    }
+  ],
+  "text": "次日计划挂单：圆通速递(sh600233) 限价19.57 止损18.21 持有13日 金额101694；东方电气(sh600875) 限价20.7 止损19.51 持有25日 金额101694"
+}

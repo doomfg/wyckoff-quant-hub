@@ -1,19 +1,19 @@
 {
-  "date": "2026-12-30",
-  "generated_at": "2026-12-30 22:20:15",
+  "date": "2026-12-31",
+  "generated_at": "2026-12-31 19:19:39",
   "us": {
-    "date": "2026-12-30",
+    "date": "2026-12-31",
     "data_date": "2026-12-29",
-    "generated_at": "2026-12-30 22:19:41",
+    "generated_at": "2026-12-31 19:19:11",
     "overall_status": "warn",
     "overall_label": "边际偏紧/潜伏预警",
-    "summary": "Fed 净流动性 5.81T（周变动 -34B）｜准备金 2.95T｜TGA 0.95T｜ON RRP 0.7B。 SOFR 相对 IORB +6bp（SRF 余额 0.0B）。 关注预警环节：隔夜走廊、信用定价。",
+    "summary": "Fed 净流动性 5.84T（周变动 -40B）｜准备金 2.95T｜TGA 0.91T｜ON RRP 0.6B。 SOFR 相对 IORB +6bp（SRF 余额 0.0B）。 关注预警环节：隔夜走廊、信用定价。",
     "key": {
-      "net_liq_t": 5.81,
-      "net_liq_wow_b": -34.0,
+      "net_liq_t": 5.844,
+      "net_liq_wow_b": -40.0,
       "reserves_t": 2.95,
-      "tga_t": 0.948,
-      "rrp_b": 0.7,
+      "tga_t": 0.914,
+      "rrp_b": 0.6,
       "srf_b": 0.0,
       "sofr": 4.21,
       "iorb": 4.15,
@@ -21,13 +21,13 @@
       "ig_oas": 0.96,
       "bbb_oas": 1.21,
       "baa10y": 1.57,
-      "hy_oas": 3.52,
-      "ccc_oas": 13.39,
-      "us10y": 5.04,
+      "hy_oas": 3.51,
+      "ccc_oas": 13.35,
+      "us10y": 5.07,
       "us2y": 4.85,
-      "t10y2y": 0.22,
-      "vix": 15.43,
-      "stlfsi4": -0.2358,
+      "t10y2y": 0.23,
+      "vix": 15.55,
+      "stlfsi4": -0.7245,
       "nfci": -0.458
     },
     "stages": [
@@ -62,22 +62,22 @@
         "stage": 1,
         "code": "NET_LIQ",
         "name": "Fed 净流动性",
-        "value": "5.810 万亿$",
-        "change": "周 -34B",
+        "value": "5.844 万亿$",
+        "change": "周 -40B",
         "status": "ok",
         "threshold": "WALCL − TGA − ON RRP（周Δ≤-100B预警/≤-250B警报）",
-        "date": "2026-12-29",
+        "date": "2026-12-30",
         "source": "FRED + 财政部DTS(日频)"
       },
       {
         "stage": 1,
         "code": "TGA",
         "name": "TGA 财政部一般账户",
-        "value": "0.948 万亿$",
+        "value": "0.914 万亿$",
         "change": "周变动 +51B",
         "status": "ok",
         "threshold": "正常 0.5-0.9T；周增>150B 预警",
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "source": "财政部DTS(日频)"
       },
       {
@@ -95,11 +95,11 @@
         "stage": 1,
         "code": "ON_RRP",
         "name": "ON RRP 隔夜逆回购",
-        "value": "0.7 B$",
+        "value": "0.6 B$",
         "change": "0.001T",
         "status": "ok",
         "threshold": "低位0-0.3T；>0.5T 避险预警",
-        "date": "2026-12-29",
+        "date": "2026-12-30",
         "source": "NY Fed(日频)"
       },
       {
@@ -121,7 +121,7 @@
         "change": "EFFR 4.14%",
         "status": "ok",
         "threshold": "动态走廊锚（替代写死数值）",
-        "date": "2026-12-30",
+        "date": "2026-12-31",
         "source": "FRED DFEDTAR/IORB"
       },
       {
@@ -139,22 +139,22 @@
         "stage": 3,
         "code": "A2P2_CP",
         "name": "30D A2/P2 商票利差",
-        "value": "+0.40%",
-        "change": "利率 4.69% vs AA 4.29%",
+        "value": "+0.35%",
+        "change": "利率 4.66% vs AA 4.31%",
         "status": "ok",
         "threshold": "≤0.30% 正常；>0.50% 预警；>1.00% 警报",
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "source": "FRED A2P2−AA CP"
       },
       {
         "stage": 3,
         "code": "ABCP_30D",
         "name": "30D ABCP 利差 (AACPI)",
-        "value": "+0.20%",
-        "change": "利率 4.34% vs EFFR",
+        "value": "+0.24%",
+        "change": "利率 4.38% vs EFFR",
         "status": "ok",
         "threshold": "≤0.50% 正常；>0.60% 预警；>1.20% 警报",
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "source": "FRED ABCP−EFFR"
       },
       {
@@ -165,7 +165,7 @@
         "change": "日Δ +0bp",
         "status": "ok",
         "threshold": "1.0-1.6% 正常；>1.8% 预警；>2.5% 警报",
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "source": "FRED BAMLC0A0CM"
       },
       {
@@ -176,7 +176,7 @@
         "change": "日Δ +0bp",
         "status": "ok",
         "threshold": "<2.2% 正常；>2.2% 预警；>3.2% 警报",
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "source": "FRED BAMLC0A4CBBB"
       },
       {
@@ -187,51 +187,51 @@
         "change": "日Δ -1bp",
         "status": "ok",
         "threshold": "1.5-2.5% 正常；>3.0% 预警；>4.0% 警报",
-        "date": "2026-12-24",
+        "date": "2026-12-29",
         "source": "FRED BAA10Y"
       },
       {
         "stage": 4,
         "code": "HY_OAS",
         "name": "HY OAS 高收益债利差",
-        "value": "3.52%",
+        "value": "3.51%",
         "change": "日Δ -1bp",
         "status": "ok",
         "threshold": "3.0-5.0% 正常；>6.0% 预警；>8.0% 警报",
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "source": "FRED BAMLH0A0HYM2"
       },
       {
         "stage": 4,
         "code": "CCC_OAS",
         "name": "CCC OAS [代理 CMBS BBB]",
-        "value": "13.39%",
-        "change": "日Δ +3bp",
+        "value": "13.35%",
+        "change": "日Δ -4bp",
         "status": "warn",
         "threshold": "<10% 正常；≥10% 预警；≥14% 警报",
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "source": "FRED BAMLH0A3HYC(免费代理)"
       },
       {
         "stage": 5,
         "code": "BANK_STRESS",
         "name": "SOFR−EFFR & STLFSI4 [代理 FRA-OIS]",
-        "value": "+7bp / -0.24",
+        "value": "+7bp / -0.72",
         "change": "NFCI -0.46",
         "status": "ok",
         "threshold": "≤10bp且<0正常；>15bp或>0.5预警",
-        "date": "2026-12-18",
+        "date": "2026-12-25",
         "source": "FRED(免费代理)"
       },
       {
         "stage": 5,
         "code": "US_CURVE",
         "name": "美债 10Y / 10Y−2Y / VIX",
-        "value": "5.04% / +0.22%",
-        "change": "VIX 15.4",
+        "value": "5.07% / +0.23%",
+        "change": "VIX 15.6",
         "status": "ok",
         "threshold": "VIX<25 正常；>25 预警；>35 警报",
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "source": "FRED DGS10/T10Y2Y/VIX"
       }
     ],
@@ -267,34 +267,34 @@
     }
   },
   "cn": {
-    "date": "2026-12-30",
-    "data_date": "2026-12-30",
-    "generated_at": "2026-12-30 22:20:15",
+    "date": "2026-12-31",
+    "data_date": "2026-12-31",
+    "generated_at": "2026-12-31 19:19:39",
     "overall_status": "ok",
-    "overall_label": "宽松",
+    "overall_label": "中性",
     "disturbance_tags": [
       "季末跨季扰动"
     ],
-    "summary": "DR007 1.38%（DR001相对隔夜逆回购 -1bp）｜FR007−FDR007 +3bp｜GC007 1.51%｜中美10Y利差 -351bp。提示：季末跨季扰动，单日波动勿误判政策转向。",
+    "summary": "DR007 1.52%（DR001相对隔夜逆回购 +9bp）｜FR007−FDR007 +6bp｜GC007 1.32%｜中美10Y利差 -350bp。提示：季末跨季扰动，单日波动勿误判政策转向。",
     "key": {
       "omo_anchor": 1.25,
       "anchor_tenor": "on",
       "dr_ref_name": "DR001",
-      "dr001": 1.2442,
-      "dr007": 1.3838,
-      "dr_dev_bp": -0.6,
-      "fr007": 1.4304,
-      "fdr007": 1.4,
-      "r_dr_bp": 3.0,
-      "gc001": 1.58,
-      "gc007": 1.51,
-      "gc_dr_bp": 12.6,
-      "ncd_1y_proxy": 1.3894,
+      "dr001": 1.337,
+      "dr007": 1.5157,
+      "dr_dev_bp": 8.7,
+      "fr007": 1.58,
+      "fdr007": 1.52,
+      "r_dr_bp": 6.0,
+      "gc001": 1.215,
+      "gc007": 1.325,
+      "gc_dr_bp": -19.1,
+      "ncd_1y_proxy": 1.3951,
       "m1_yoy": 4.2,
       "m2_yoy": 7.1,
-      "cn10y": 1.5589,
-      "us10y": 5.07,
-      "cn_us_bp": -351.0
+      "cn10y": 1.5641,
+      "us10y": 5.06,
+      "cn_us_bp": -350.0
     },
     "tiers": [
       {
@@ -334,7 +334,7 @@
         "code": "OMO_RATE",
         "name": "央行隔夜逆回购利率",
         "value": "1.25%",
-        "detail": "隔夜 1.25% 2115亿",
+        "detail": "隔夜 1.25% 9935亿",
         "status": "ok",
         "freq": "每交易日",
         "source": "中国人民银行"
@@ -363,11 +363,11 @@
         "tier": "L2 央行投放",
         "code": "OMO_AMT",
         "name": "公开市场当日操作量",
-        "value": "2115 亿元",
-        "detail": "近5次累计 4470 亿",
+        "value": "9935 亿元",
+        "detail": "近5次累计 13820 亿",
         "status": "ok",
         "freq": "每交易日",
-        "source": "央行 (2026-12-30)"
+        "source": "央行 (2026-12-31)"
       },
       {
         "tier": "L2 央行投放",
@@ -383,51 +383,51 @@
         "tier": "L3 货币市场",
         "code": "DR001_007",
         "name": "DR001 / DR007（银行间）",
-        "value": "1.24% / 1.38%",
-        "detail": "DR001相对隔夜逆回购 -1bp",
+        "value": "1.34% / 1.52%",
+        "detail": "DR001相对隔夜逆回购 +9bp",
         "status": "ok",
         "freq": "每交易日",
-        "source": "CFETS (2026-12-30)"
+        "source": "CFETS (2026-12-31)"
       },
       {
         "tier": "L3 货币市场",
         "code": "R_DR_SP",
         "name": "FR007 − FDR007 分层利差",
-        "value": "+3 bp",
-        "detail": "FR007 1.43% vs FDR007 1.40%",
+        "value": "+6 bp",
+        "detail": "FR007 1.58% vs FDR007 1.52%",
         "status": "ok",
         "freq": "每交易日",
-        "source": "CFETS (2026-12-30)"
+        "source": "CFETS (2026-12-31)"
       },
       {
         "tier": "L3 货币市场",
         "code": "GC001_007",
         "name": "GC001 / GC007（交易所）",
-        "value": "1.58% / 1.51%",
-        "detail": "GC007−DR007 +13bp",
+        "value": "1.22% / 1.32%",
+        "detail": "GC007−DR007 -19bp",
         "status": "ok",
         "freq": "每交易日",
-        "source": "上交所 (2026-12-30)"
+        "source": "上交所 (2026-12-31)"
       },
       {
         "tier": "L3 货币市场",
         "code": "SHIBOR",
         "name": "Shibor O/N · 1W · 3M",
-        "value": "1.25% / 1.38% / 1.38%",
+        "value": "1.36% / 1.47% / 1.38%",
         "detail": "银行无担保拆借报价",
         "status": "ok",
         "freq": "每交易日",
-        "source": "CFETS (2026-12-30)"
+        "source": "CFETS (2026-12-31)"
       },
       {
         "tier": "L4 银行负债",
         "code": "NCD_PROXY",
         "name": "AAA商行债1Y [代理 NCD]",
-        "value": "1.39%",
-        "detail": "较DR007利差 +1bp",
+        "value": "1.40%",
+        "detail": "较DR007利差 -12bp",
         "status": "ok",
         "freq": "每交易日",
-        "source": "中债 (2026-12-30)"
+        "source": "中债 (2026-12-31)"
       },
       {
         "tier": "L4 银行负债",
@@ -483,11 +483,11 @@
         "tier": "L6 跨境锚",
         "code": "CN_US_10Y",
         "name": "中债10Y / 中美10Y利差",
-        "value": "1.56% / -351bp",
-        "detail": "CN 10Y-2Y +49bp | US10Y 5.07%(2026-12-29)",
+        "value": "1.56% / -350bp",
+        "detail": "CN 10Y-2Y +46bp | US10Y 5.06%(2026-12-30)",
         "status": "ok",
         "freq": "每交易日",
-        "source": "东财 (2026-12-30)"
+        "source": "东财 (2026-12-31)"
       }
     ],
     "data_health": {

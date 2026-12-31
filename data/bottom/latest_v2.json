@@ -1,13 +1,13 @@
 {
-  "date": "2026-12-30",
+  "date": "2026-12-31",
   "index": {
     "name": "沪深300",
-    "close": 3950.52,
-    "pe": 13.24
+    "close": 3985.8,
+    "pe": 13.3
   },
-  "total": 50.5,
-  "total_capped": 50.5,
-  "cap_note": "顺序闸门：信贷未亮（2/25，阈值12）→ 方向未定，总分上限60（当前总分50.5未触及上限）",
+  "total": 46.5,
+  "total_capped": 46.5,
+  "cap_note": "顺序闸门：信贷未亮（2/25，阈值12）→ 方向未定，总分上限60（当前总分46.5未触及上限）",
   "level": "部分改善·观察",
   "action": "观望：仅有局部维度改善，不构成底部判断",
   "lights": {
@@ -15,7 +15,7 @@
     "周期": "半亮",
     "政策方向": "半亮",
     "政策落地": "半亮",
-    "情绪": "亮"
+    "情绪": "半亮"
   },
   "data_health": {
     "csi300": "ok",
@@ -35,20 +35,20 @@
   },
   "policy_alerts": {
     "last_reviewed_at": "2026-12-29",
-    "review_age_days": 1,
+    "review_age_days": 2,
     "active_count": 10,
     "expiring_soon": [
       {
         "title": "发行超长期特别国债1.3万亿元，其中2500亿元支持消费品以旧换新（资金已全部下达、全年发行收官）",
         "type": "财政",
         "valid_until": "2026-12-31",
-        "days_left": 1
+        "days_left": 0
       },
       {
         "title": "个人消费贷款贴息1个百分点、服务业经营主体贷款贴息扩围，政策延续至2026年底",
         "type": "财政",
         "valid_until": "2026-12-31",
-        "days_left": 1
+        "days_left": 0
       }
     ],
     "needs_review": true
@@ -84,8 +84,8 @@
       "detail": {
         "ppi_yoy": 5.3,
         "ppi_up_months": 0,
-        "pmi": 49.4,
-        "pmi_up_months": 1,
+        "pmi": 49.5,
+        "pmi_up_months": 2,
         "score_ppi_up": 0,
         "score_ppi_level": 3,
         "revenue_yoy": 6.6,
@@ -133,27 +133,27 @@
       }
     },
     "情绪": {
-      "score": 20,
+      "score": 16,
       "max": 24,
       "detail": {
-        "below_net_asset_ratio": 12.38,
+        "below_net_asset_ratio": 12.67,
         "score_bn": 4,
-        "amount_ratio": 0.83,
-        "score_amount": 3,
-        "fund_recent_month_yi": 122.4,
-        "fund_pct36m": 5.6,
+        "amount_ratio": 0.89,
+        "score_amount": 2,
+        "fund_recent_month_yi": 152.7,
+        "fund_pct36m": 8.3,
         "score_fund": 4,
-        "erp": 5.99,
-        "erp_pct10y": 80.9,
+        "erp": 5.95,
+        "erp_pct10y": 79.3,
         "score_erp": 3,
-        "margin_chg20": -1.28,
-        "score_margin": 2,
-        "up_ratio": 0.254,
-        "score_updown": 4
+        "margin_chg20": -2.33,
+        "score_margin": 3,
+        "up_ratio": 0.866,
+        "score_updown": 0
       }
     }
   },
-  "generated_at": "2026-12-30 22:19:30",
-  "prev_date": "2026-12-29",
-  "prev_total": 46.5
+  "generated_at": "2026-12-31 19:18:59",
+  "prev_date": "2026-12-30",
+  "prev_total": 50.5
 }
