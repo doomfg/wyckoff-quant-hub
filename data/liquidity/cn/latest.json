@@ -1,13 +1,11 @@
 {
-  "date": "2026-12-31",
+  "date": "2027-01-01",
   "data_date": "2026-12-31",
-  "generated_at": "2026-12-31 19:19:39",
+  "generated_at": "2027-01-01 01:30:34",
   "overall_status": "ok",
   "overall_label": "中性",
-  "disturbance_tags": [
-    "季末跨季扰动"
-  ],
-  "summary": "DR007 1.52%（DR001相对隔夜逆回购 +9bp）｜FR007−FDR007 +6bp｜GC007 1.32%｜中美10Y利差 -350bp。提示：季末跨季扰动，单日波动勿误判政策转向。",
+  "disturbance_tags": [],
+  "summary": "DR007 1.52%（DR001相对隔夜逆回购 +9bp）｜FR007−FDR007 +6bp｜GC007 1.32%｜中美10Y利差 -350bp",
   "key": {
     "omo_anchor": 1.25,
     "anchor_tenor": "on",
@@ -52,7 +50,7 @@
     {
       "id": 5,
       "name": "财政与季节",
-      "status": "warn"
+      "status": "ok"
     },
     {
       "id": 6,
@@ -177,7 +175,7 @@
       "name": "政府存款 / 发行货币",
       "value": "5.87T / 15.51T",
       "detail": "财政环比 -3808亿(增=抽水)",
-      "status": "warn",
+      "status": "ok",
       "freq": "月度+日历",
       "source": "央行 (2026.9)"
     },
@@ -185,9 +183,9 @@
       "tier": "L5 财政季节",
       "code": "CAL_TAG",
       "name": "日历技术扰动检测",
-      "value": "季末跨季扰动",
+      "value": "无特殊窗口",
       "detail": "税期(15-18日)/月末/季末防误判",
-      "status": "warn",
+      "status": "ok",
       "freq": "每日",
       "source": "自动日历"
     },
