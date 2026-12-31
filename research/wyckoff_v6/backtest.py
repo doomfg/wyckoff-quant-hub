@@ -361,6 +361,7 @@ def simulate_portfolio(
     hold_days_int: int | None = None,
     adaptive_base: float | None = None,
     entry_mode: str = "moo",           # "moo" or "limit_1005" (FIX-10)
+    stop_slippage_bps: float | None = None,  # None = same as slippage_bps (legacy V6_PROD_EXACT bit-identical)
     # V62-EXIT-01: orthogonal profit-only distribution exits (all default OFF)
     enable_climax_exit: bool = False,
     enable_rhs_dist_exit: bool = False,
@@ -424,6 +425,7 @@ def simulate_portfolio(
         ew_ret = compute_ew_ret(panel.close, panel.valid, col_mask)
 
     slip = slippage_bps / 10000.0
+    stop_slip = slip if stop_slippage_bps is None else float(stop_slippage_bps) / 10000.0
     b_above_ma60 = ind["b_above_ma60"]
     rv20 = ind["rv20"]
     rv_med250 = ind["rv_med250"]
@@ -508,7 +510,8 @@ def simulate_portfolio(
             if not valid[t, j] or open_lock_dn[t, j] or (t - pos.entry_t < 1):
                 continue
             if pos.pending_exit is not None:
-                exit_hfq = O[t, j] * (1.0 - slip)
+                exit_slip = stop_slip if str(pos.pending_exit).startswith("STOP") else slip
+                exit_hfq = O[t, j] * (1.0 - exit_slip)
                 _close_pos(pos, t, exit_hfq, pos.pending_exit)
                 del positions[j]
             elif pos.pending_half and not pos.halved:
@@ -682,7 +685,7 @@ def simulate_portfolio(
                         pos.pending_exit = "STOP_LOCKED"
                         continue
                     if not lock_dn[t, j]:
-                        fill_hfq = min(O[t, j], pos.stop_hfq) * (1.0 - slip)
+                        fill_hfq = min(O[t, j], pos.stop_hfq) * (1.0 - stop_slip)
                         _close_pos(pos, t, fill_hfq, "STOP_INTRADAY")
                         del positions[j]
                         continue

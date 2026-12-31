@@ -191,6 +191,20 @@ class TestV62Exit01P0(unittest.TestCase):
         self.assertFalse(res2["profit_exit_events"][0]["half_executed"])
         self.assertEqual(res2["trade_records"], [])
 
+    def test_stop_slippage_optional_and_legacy_default_preserved(self) -> None:
+        panel, ind, sig, signal_mask = _base_fixture()
+        panel.open[4, 0], panel.close[4, 0], panel.high[4, 0], panel.low[4, 0] = 10.0, 9.5, 10.1, 8.7
+        res_legacy = _run(panel, ind, sig, signal_mask, slippage_bps=10.0)
+        res_same = _run(panel, ind, sig, signal_mask, slippage_bps=10.0, stop_slippage_bps=10.0)
+        self.assertTrue(np.array_equal(res_legacy["nav"], res_same["nav"]))
+        res_stop15 = _run(panel, ind, sig, signal_mask, slippage_bps=10.0, stop_slippage_bps=15.0)
+        self.assertEqual(res_legacy["trade_records"][0]["reason"], "STOP_INTRADAY")
+        self.assertEqual(res_stop15["trade_records"][0]["reason"], "STOP_INTRADAY")
+        self.assertEqual(res_legacy["trade_records"][0]["exit_t"], 4)
+        stop_active = 10.0 * (1.0 + 0.001) * 0.90  # entry_hfq * 0.90 floor
+        self.assertAlmostEqual(res_legacy["trade_records"][0]["exit_hfq"], stop_active * (1.0 - 0.001), places=6)
+        self.assertAlmostEqual(res_stop15["trade_records"][0]["exit_hfq"], stop_active * (1.0 - 0.0015), places=6)
+
 
 if __name__ == "__main__":
     unittest.main()
