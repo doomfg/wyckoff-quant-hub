@@ -232,6 +232,22 @@ class Position:
     last_valid_hfq: float = 0.0
     init_cost_cash: float = 0.0
     intraday_entry: bool = False
+    # V62-EXIT-01 orthogonal profit-exit state (defaults keep legacy behaviour untouched)
+    pending_profit_half: bool = False
+    profit_halved: bool = False
+    profit_event: dict[str, Any] | None = None
+
+
+def profit_half_sell_shares(shares: int, min_lot: int) -> int:
+    """V62-EXIT-01 Exp D: half-sell shares with min-lot / odd-lot protection (0 = skip)."""
+    lot = int(min_lot)
+    shares = int(shares)
+    if lot <= 0 or shares <= 0:
+        return 0
+    sell_sh = (shares // 2 // lot) * lot
+    if sell_sh < lot or (shares - sell_sh) < lot:
+        return 0
+    return sell_sh
 
 
 def _compute_metrics(
@@ -345,6 +361,17 @@ def simulate_portfolio(
     hold_days_int: int | None = None,
     adaptive_base: float | None = None,
     entry_mode: str = "moo",           # "moo" or "limit_1005" (FIX-10)
+    # V62-EXIT-01: orthogonal profit-only distribution exits (all default OFF)
+    enable_climax_exit: bool = False,
+    enable_rhs_dist_exit: bool = False,
+    profit_exit_r_gate: float = 1.5,
+    climax_r_gate: float | None = None,
+    rhs_r_gate: float | None = None,
+    climax_atr_mult: float = 2.5,
+    climax_vr_mult: float = 2.5,
+    climax_cp_max: float = 0.35,
+    rhs_pos_th: float = 0.70,
+    profit_exit_half: bool = False,
 ) -> dict[str, Any]:
     """Realistic A-share portfolio simulator (T+1, limit locks, lot sizing, exact fees)."""
     dates = panel.dates
@@ -414,6 +441,10 @@ def simulate_portfolio(
     trade_codes: list[str] = []
     fees_by_t = np.zeros(T, dtype=np.float64)
     total_fees = 0.0
+    trade_records: list[dict[str, Any]] = []
+    profit_exit_events: list[dict[str, Any]] = []
+    climax_gate = float(profit_exit_r_gate if climax_r_gate is None else climax_r_gate)
+    rhs_gate = float(profit_exit_r_gate if rhs_r_gate is None else rhs_r_gate)
 
     consec_losses = 0
     pause_until = -1
@@ -438,6 +469,27 @@ def simulate_portfolio(
         hold_days_list.append(t - pos.entry_t)
         trade_dates.append(str(dates[t]))
         trade_codes.append(panel.codes[pos.j])
+        trade_records.append({
+            "code": panel.codes[pos.j],
+            "entry_t": int(pos.entry_t),
+            "exit_t": int(t),
+            "entry_date": str(dates[pos.entry_t]),
+            "exit_date": str(dates[t]),
+            "entry_hfq": float(pos.entry_hfq),
+            "exit_hfq": float(exit_hfq),
+            "shares": int(pos.shares),
+            "pnl": float(pnl),
+            "ret": float(tot_ret),
+            "reason": str(reason),
+            "hold_limit": int(pos.hold_limit),
+            "protected_1r": bool(pos.protected_1r),
+        })
+        if pos.profit_event is not None:
+            pos.profit_event["actual_exit_t"] = int(t)
+            pos.profit_event["actual_exit_date"] = str(dates[t])
+            pos.profit_event["actual_exit_hfq"] = float(exit_hfq)
+            pos.profit_event["actual_net_pnl"] = float(pnl)
+            pos.profit_event["actual_exit_reason"] = str(reason)
         if use_loss_scaling:
             if pnl < 0:
                 consec_losses += 1
@@ -482,6 +534,32 @@ def simulate_portfolio(
                     if not fixed_1r_half2r:
                         pos.hold_limit = max(pos.hold_limit, 60)
                 pos.pending_half = False
+
+            elif pos.pending_profit_half and not pos.profit_halved:
+                # V62-EXIT-01 Exp D: sell half at t+1 open (min-lot/odd-lot protected), once only.
+                lot = int(panel.min_lot[j])
+                sell_sh = profit_half_sell_shares(pos.shares, lot)
+                pos.pending_profit_half = False
+                pos.profit_halved = True
+                can_half = bool(sell_sh >= lot and (pos.shares - sell_sh) >= lot)
+                if pos.profit_event is not None:
+                    pos.profit_event["half_executed"] = can_half
+                if can_half:
+                    exit_hfq = O[t, j] * (1.0 - slip)
+                    ratio = exit_hfq / pos.entry_hfq
+                    gross = sell_sh * pos.entry_raw * ratio
+                    fee = calc_sell_fee(gross, str(dates[t]))
+                    frac = sell_sh / pos.shares
+                    cost_part = pos.cost_cash * frac
+                    cash += gross - fee
+                    total_fees += fee
+                    fees_by_t[t] += fee
+                    pos.realized_pnl_part += (gross - fee) - cost_part
+                    pos.fee_part += fee
+                    pos.shares -= sell_sh
+                    pos.cost_cash -= cost_part
+                    # Remaining shares keep original 1R breakeven + expiry rules
+                    # (no forced breakeven and no hold_limit extension here).
 
         # ------------------------------------------------------------
         # Step 2: Execute queued entries at day t OPEN (causal open_raw & open_lock_up, FIX-11)
@@ -651,6 +729,74 @@ def simulate_portfolio(
                     pos.pending_exit = "LIVERMORE_REL_LAG"
                     continue
 
+            # ---------- V62-EXIT-01 orthogonal profit-only distribution exits ----------
+            if (
+                (enable_climax_exit or enable_rhs_dist_exit)
+                and not pos.profit_halved
+                and not pos.pending_profit_half
+            ):
+                climax_hit = bool(
+                    enable_climax_exit
+                    and unreal_r >= climax_gate
+                    and np.isfinite(atr20_prev[t, j])
+                    and rng[t, j] >= climax_atr_mult * atr20_prev[t, j]
+                    and np.isfinite(vr20[t, j])
+                    and vr20[t, j] >= climax_vr_mult
+                    and cp[t, j] <= climax_cp_max
+                )
+                rhs_hit = bool(
+                    enable_rhs_dist_exit
+                    and days_held >= 2
+                    and unreal_r >= rhs_gate
+                    and (bool(dist_veto[t, j]) or float(pos_60[t, j]) >= rhs_pos_th)
+                    and bool(is_3L_vol[t, j])
+                )
+                if climax_hit or rhs_hit:
+                    rules: list[str] = []
+                    if climax_hit:
+                        rules.append("CLIMAX_EXIT")
+                    if rhs_hit:
+                        rules.append("RHS_3L_VOL")
+                    rule = (
+                        "CLIMAX_EXIT" if climax_hit and not rhs_hit
+                        else ("RHS_3L_VOL" if rhs_hit and not climax_hit else "CLIMAX_OR_RHS")
+                    )
+                    event = {
+                        "rule": rule,
+                        "rules": rules,
+                        "mode": "half" if profit_exit_half else "full",
+                        "code": panel.codes[j],
+                        "j": int(j),
+                        "entry_t": int(pos.entry_t),
+                        "trigger_t": int(t),
+                        "trigger_date": str(dates[t]),
+                        "hold_limit": int(pos.hold_limit),
+                        "entry_hfq": float(pos.entry_hfq),
+                        "entry_raw": float(pos.entry_raw),
+                        "shares": int(pos.shares),
+                        "cost_cash": float(pos.cost_cash),
+                        "init_cost_cash": float(pos.init_cost_cash),
+                        "risk_1r_hfq": float(pos.risk_1r_hfq),
+                        "stop_hfq": float(pos.stop_hfq),
+                        "highest_hfq": float(pos.highest_hfq),
+                        "protected_1r": bool(pos.protected_1r),
+                        "unreal_r": float(unreal_r),
+                        "actual_exit_t": None,
+                        "actual_exit_date": None,
+                        "actual_exit_hfq": None,
+                        "actual_net_pnl": None,
+                        "actual_exit_reason": None,
+                        "half_executed": None,
+                    }
+                    profit_exit_events.append(event)
+                    pos.profit_event = event
+                    if profit_exit_half:
+                        pos.pending_profit_half = True
+                        # Keep running baseline 3c for the remaining shares.
+                    else:
+                        pos.pending_exit = rule
+                        continue
+
             # Sell-half at 2R runner
             if (exit_mode == "wyckoff_half2r" or fixed_1r_half2r) and not pos.halved and unreal_r >= 2.0:
                 pos.pending_half = True
@@ -749,4 +895,6 @@ def simulate_portfolio(
         "closed_pnls": closed_pnls,
         "trade_dates": trade_dates,
         "trade_codes": trade_codes,
+        "trade_records": trade_records,
+        "profit_exit_events": profit_exit_events,
     }
