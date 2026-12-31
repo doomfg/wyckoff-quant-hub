@@ -1,0 +1,16 @@
+# 任务回执台账
+
+> 唯一真相源为 GitHub `main` 分支。Executor 在每次领取、推进、完成或驳回任务时同步更新本台账；Commit / PR 标题必须携带 `[Task ID]`。
+>
+> 状态枚举：`TODO` / `STEP0` / `IN_PROGRESS` / `DONE` / `REJECTED`。
+
+当前执行顺序（2026-12-31 Gemini 确认）：
+
+`COLLAB-00` → `V62-ENG-02 P0` → `V62-ENG-03 P0` → `V62-ENG-03 P1` → `V62-EXIT-01 P0` → `V62-EXIT-01 P1` → `V62-ENG-02 P1` → 各任务 P2 逐个确认。
+
+| Task ID | 任务标题 | Executor | 状态 | 关联 Branch / Commit / PR | 报告或交付路径 | 更新日期 |
+|---|---|---|---|---|---|---|
+| COLLAB-00 | 协作规范与任务台账落库 | deepseek-harness | IN_PROGRESS | feat/COLLAB-00 | AGENTS.md、docs/TASK_LEDGER.md、research/experiments/.gitkeep | 2026-12-31 |
+| V62-EXIT-01 | v6.2 高位派发退出单因子消融 | deepseek-harness | STEP0 | — | — | 2026-12-31 |
+| V62-ENG-02 | v6.2 模拟盘工程修复与排序加权 | deepseek-harness | STEP0 | — | — | 2026-12-31 |
+| V62-ENG-03 | v6.2 次级全信号模拟盘（含 vetoed） | deepseek-harness | STEP0 | — | — | 2026-12-31 |
