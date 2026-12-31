@@ -373,6 +373,7 @@ def simulate_portfolio(
     climax_cp_max: float = 0.35,
     rhs_pos_th: float = 0.70,
     profit_exit_half: bool = False,
+    record_slot_competition: bool = False,
 ) -> dict[str, Any]:
     """Realistic A-share portfolio simulator (T+1, limit locks, lot sizing, exact fees)."""
     dates = panel.dates
@@ -445,6 +446,7 @@ def simulate_portfolio(
     total_fees = 0.0
     trade_records: list[dict[str, Any]] = []
     profit_exit_events: list[dict[str, Any]] = []
+    slot_competition: list[dict[str, Any]] = []
     climax_gate = float(profit_exit_r_gate if climax_r_gate is None else climax_r_gate)
     rhs_gate = float(profit_exit_r_gate if rhs_r_gate is None else rhs_r_gate)
 
@@ -569,6 +571,10 @@ def simulate_portfolio(
         # ------------------------------------------------------------
         if queued_entries and len(positions) < max_pos and t >= pause_until:
             queued_entries.sort(key=lambda x: x[2], reverse=True)
+            ordered_entries = list(queued_entries)
+            slots_before = max(0, max_pos - len(positions))
+            selected_js: list[int] = []
+            slot_denied_js: list[int] = []
             risk_mult = 1.0
             if use_loss_scaling:
                 if consec_losses >= 3:
@@ -584,8 +590,10 @@ def simulate_portfolio(
                 for p in positions.values()
             )
             slot_budget = min((cur_eq / max_pos) * risk_mult, cash)
-            for j, stop_hfq, _sc, hold_lim, is_short_slv in queued_entries:
+            for idx, (j, stop_hfq, _sc, hold_lim, is_short_slv) in enumerate(ordered_entries):
                 if len(positions) >= max_pos:
+                    if record_slot_competition:
+                        slot_denied_js = [int(x[0]) for x in ordered_entries[idx:]]
                     break
                 if j in positions:
                     continue
@@ -658,6 +666,23 @@ def simulate_portfolio(
                     init_cost_cash=gross + fee,
                     intraday_entry=is_intraday,
                 )
+                if record_slot_competition:
+                    selected_js.append(int(j))
+            if record_slot_competition and slots_before > 0 and len(ordered_entries) > slots_before:
+                slot_competition.append({
+                    "signal_t": int(t - 1),
+                    "entry_t": int(t),
+                    "signal_date": str(dates[t - 1]),
+                    "entry_date": str(dates[t]),
+                    "n_candidates": len(ordered_entries),
+                    "remaining_slots": slots_before,
+                    "selected": selected_js,
+                    "slot_denied": slot_denied_js,
+                    "candidate_codes": [panel.codes[int(x[0])] for x in ordered_entries],
+                    "candidate_scores": [float(x[2]) for x in ordered_entries],
+                    "selected_codes": [panel.codes[j] for j in selected_js],
+                    "slot_denied_codes": [panel.codes[j] for j in slot_denied_js],
+                })
         queued_entries = []
 
         # ------------------------------------------------------------
@@ -900,4 +925,5 @@ def simulate_portfolio(
         "trade_codes": trade_codes,
         "trade_records": trade_records,
         "profit_exit_events": profit_exit_events,
+        "slot_competition": slot_competition,
     }
