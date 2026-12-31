@@ -10,7 +10,7 @@
 
 | Task ID | 任务标题 | Executor | 状态 | 关联 Branch / Commit / PR | 报告或交付路径 | 更新日期 |
 |---|---|---|---|---|---|---|
-| COLLAB-00 | 协作规范与任务台账落库 | deepseek-harness | IN_PROGRESS | feat/COLLAB-00 | AGENTS.md、docs/TASK_LEDGER.md、research/experiments/.gitkeep | 2026-12-31 |
+| COLLAB-00 | 协作规范与任务台账落库 | deepseek-harness | DONE | feat/COLLAB-00 / b48cad3 / PR #11 | AGENTS.md、docs/TASK_LEDGER.md、research/experiments/.gitkeep | 2026-12-31 |
 | V62-EXIT-01 | v6.2 高位派发退出单因子消融 | deepseek-harness | STEP0 | — | — | 2026-12-31 |
 | V62-ENG-02 | v6.2 模拟盘工程修复与排序加权 | deepseek-harness | STEP0 | — | — | 2026-12-31 |
 | V62-ENG-03 | v6.2 次级全信号模拟盘（含 vetoed） | deepseek-harness | STEP0 | — | — | 2026-12-31 |
