@@ -8,6 +8,7 @@
 3. 持有期 hold 位于 [5, 25]（adaptive_12）。
 4. 1R 保本保护（protected_1r=True）允许 stop >= cost。
 5. nav.csv 与 account.json 一致性、plans/{today}.json schema 校验。
+6. universe 行业字段覆盖率 >= 95%，且当前持仓同行业数量 <= MAX_PER_SECTOR。
 """
 from __future__ import annotations
 
@@ -29,6 +30,8 @@ TRADES_PATH = SIM_DIR / "trades.jsonl"
 PLANS_DIR = SIM_DIR / "plans"
 INIT_CASH = 1_000_000.0
 MAX_POSITIONS = 5
+MAX_PER_SECTOR = 2
+SECTOR_COVERAGE_MIN = 0.95
 
 
 def main() -> int:
@@ -46,6 +49,13 @@ def main() -> int:
         errs.append(f"Pool45 数量 {u_meta.get('pool45_count')} != 45")
     if not (300 <= len(uni) <= 345):
         errs.append(f"universe 数量 {len(uni)} 超出预期范围 [300,345]")
+    sector_covered = sum(1 for s in uni.values() if str(s.get("sector") or "").strip())
+    sector_coverage = (sector_covered / len(uni)) if uni else 0.0
+    if sector_coverage < SECTOR_COVERAGE_MIN:
+        errs.append(
+            f"universe sector 覆盖率 {sector_coverage:.1%} ({sector_covered}/{len(uni)}) "
+            f"低于 {SECTOR_COVERAGE_MIN:.0%}"
+        )
 
     with open(ACC_PATH, encoding="utf-8") as fp:
         a = json.load(fp)
@@ -56,6 +66,15 @@ def main() -> int:
 
     if len(a["positions"]) > MAX_POSITIONS:
         errs.append(f"持仓数 {len(a['positions'])} 超过 v6 上限 {MAX_POSITIONS}")
+
+    sector_counts: dict[str, int] = {}
+    for c, p in a["positions"].items():
+        sector = str(p.get("sector") or (uni.get(c) or {}).get("sector") or "").strip()
+        if sector:
+            sector_counts[sector] = sector_counts.get(sector, 0) + 1
+    for sector, cnt in sorted(sector_counts.items()):
+        if cnt > MAX_PER_SECTOR:
+            errs.append(f"持仓行业 {sector} 数量 {cnt} 超过 MAX_PER_SECTOR={MAX_PER_SECTOR}")
 
     for c, p in a["positions"].items():
         sh = int(p["shares"])

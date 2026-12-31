@@ -7,6 +7,7 @@
       "code": "sh600000",
       "symbol": "600000",
       "name": "浦发银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -15,6 +16,7 @@
       "code": "sh600009",
       "symbol": "600009",
       "name": "上海机场",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -23,6 +25,7 @@
       "code": "sh600010",
       "symbol": "600010",
       "name": "包钢股份",
+      "sector": "钢铁",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -31,6 +34,7 @@
       "code": "sh600011",
       "symbol": "600011",
       "name": "华能国际",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -39,6 +43,7 @@
       "code": "sh600015",
       "symbol": "600015",
       "name": "华夏银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -47,6 +52,7 @@
       "code": "sh600016",
       "symbol": "600016",
       "name": "民生银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -55,6 +61,7 @@
       "code": "sh600018",
       "symbol": "600018",
       "name": "上港集团",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -63,6 +70,7 @@
       "code": "sh600019",
       "symbol": "600019",
       "name": "宝钢股份",
+      "sector": "钢铁",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -71,6 +79,7 @@
       "code": "sh600023",
       "symbol": "600023",
       "name": "浙能电力",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -79,6 +88,7 @@
       "code": "sh600025",
       "symbol": "600025",
       "name": "华能水电",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -87,6 +97,7 @@
       "code": "sh600026",
       "symbol": "600026",
       "name": "中远海能",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -95,6 +106,7 @@
       "code": "sh600027",
       "symbol": "600027",
       "name": "华电国际",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -103,6 +115,7 @@
       "code": "sh600028",
       "symbol": "600028",
       "name": "中国石化",
+      "sector": "石油石化",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -111,6 +124,7 @@
       "code": "sh600029",
       "symbol": "600029",
       "name": "南方航空",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -119,6 +133,7 @@
       "code": "sh600030",
       "symbol": "600030",
       "name": "中信证券",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -127,6 +142,7 @@
       "code": "sh600031",
       "symbol": "600031",
       "name": "三一重工",
+      "sector": "机械设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -135,6 +151,7 @@
       "code": "sh600036",
       "symbol": "600036",
       "name": "招商银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -143,6 +160,7 @@
       "code": "sh600039",
       "symbol": "600039",
       "name": "四川路桥",
+      "sector": "建筑装饰",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -151,6 +169,7 @@
       "code": "sh600048",
       "symbol": "600048",
       "name": "保利发展",
+      "sector": "房地产",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -159,6 +178,7 @@
       "code": "sh600050",
       "symbol": "600050",
       "name": "中国联通",
+      "sector": "通信",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -167,6 +187,7 @@
       "code": "sh600066",
       "symbol": "600066",
       "name": "宇通客车",
+      "sector": "汽车",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -175,6 +196,7 @@
       "code": "sh600089",
       "symbol": "600089",
       "name": "特变电工",
+      "sector": "电力设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -183,6 +205,7 @@
       "code": "sh600104",
       "symbol": "600104",
       "name": "上汽集团",
+      "sector": "汽车",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -191,6 +214,7 @@
       "code": "sh600111",
       "symbol": "600111",
       "name": "北方稀土",
+      "sector": "有色金属",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -199,6 +223,7 @@
       "code": "sh600115",
       "symbol": "600115",
       "name": "中国东航",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -207,6 +232,7 @@
       "code": "sh600118",
       "symbol": "600118",
       "name": "中国卫星",
+      "sector": "国防军工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -215,6 +241,7 @@
       "code": "sh600150",
       "symbol": "600150",
       "name": "中国船舶",
+      "sector": "国防军工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -223,6 +250,7 @@
       "code": "sh600160",
       "symbol": "600160",
       "name": "巨化股份",
+      "sector": "基础化工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -231,6 +259,7 @@
       "code": "sh600176",
       "symbol": "600176",
       "name": "中国巨石",
+      "sector": "建筑材料",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -239,6 +268,7 @@
       "code": "sh600183",
       "symbol": "600183",
       "name": "生益科技",
+      "sector": "电子",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -247,6 +277,7 @@
       "code": "sh600188",
       "symbol": "600188",
       "name": "兖矿能源",
+      "sector": "煤炭",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -255,6 +286,7 @@
       "code": "sh600196",
       "symbol": "600196",
       "name": "复星医药",
+      "sector": "医药生物",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -263,6 +295,7 @@
       "code": "sh600219",
       "symbol": "600219",
       "name": "南山铝业",
+      "sector": "有色金属",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -271,6 +304,7 @@
       "code": "sh600221",
       "symbol": "600221",
       "name": "海航控股",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -279,6 +313,7 @@
       "code": "sh600233",
       "symbol": "600233",
       "name": "圆通速递",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -287,6 +322,7 @@
       "code": "sh600236",
       "symbol": "600236",
       "name": "桂冠电力",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -295,6 +331,7 @@
       "code": "sh600276",
       "symbol": "600276",
       "name": "恒瑞医药",
+      "sector": "医药生物",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -303,6 +340,7 @@
       "code": "sh600309",
       "symbol": "600309",
       "name": "万华化学",
+      "sector": "基础化工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -311,6 +349,7 @@
       "code": "sh600346",
       "symbol": "600346",
       "name": "恒力石化",
+      "sector": "石油石化",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -319,6 +358,7 @@
       "code": "sh600362",
       "symbol": "600362",
       "name": "江西铜业",
+      "sector": "有色金属",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -327,6 +367,7 @@
       "code": "sh600372",
       "symbol": "600372",
       "name": "中航机载",
+      "sector": "国防军工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -335,6 +376,7 @@
       "code": "sh600406",
       "symbol": "600406",
       "name": "国电南瑞",
+      "sector": "电力设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -343,6 +385,7 @@
       "code": "sh600415",
       "symbol": "600415",
       "name": "小商品城",
+      "sector": "商贸零售",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -351,6 +394,7 @@
       "code": "sh600426",
       "symbol": "600426",
       "name": "华鲁恒升",
+      "sector": "基础化工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -359,6 +403,7 @@
       "code": "sh600436",
       "symbol": "600436",
       "name": "片仔癀",
+      "sector": "医药生物",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -367,6 +412,7 @@
       "code": "sh600438",
       "symbol": "600438",
       "name": "通威股份",
+      "sector": "电力设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -375,6 +421,7 @@
       "code": "sh600460",
       "symbol": "600460",
       "name": "士兰微",
+      "sector": "电子",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -383,6 +430,7 @@
       "code": "sh600482",
       "symbol": "600482",
       "name": "中国动力",
+      "sector": "电力设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -391,6 +439,7 @@
       "code": "sh600489",
       "symbol": "600489",
       "name": "中金黄金",
+      "sector": "有色金属",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -399,6 +448,7 @@
       "code": "sh600519",
       "symbol": "600519",
       "name": "贵州茅台",
+      "sector": "食品饮料",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -407,6 +457,7 @@
       "code": "sh600522",
       "symbol": "600522",
       "name": "中天科技",
+      "sector": "通信",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -415,6 +466,7 @@
       "code": "sh600547",
       "symbol": "600547",
       "name": "山东黄金",
+      "sector": "有色金属",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -423,6 +475,7 @@
       "code": "sh600549",
       "symbol": "600549",
       "name": "厦门钨业",
+      "sector": "有色金属",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -431,6 +484,7 @@
       "code": "sh600584",
       "symbol": "600584",
       "name": "长电科技",
+      "sector": "电子",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -439,6 +493,7 @@
       "code": "sh600585",
       "symbol": "600585",
       "name": "海螺水泥",
+      "sector": "建筑材料",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -447,6 +502,7 @@
       "code": "sh600660",
       "symbol": "600660",
       "name": "福耀玻璃",
+      "sector": "汽车",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -455,6 +511,7 @@
       "code": "sh600674",
       "symbol": "600674",
       "name": "川投能源",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -463,6 +520,7 @@
       "code": "sh600690",
       "symbol": "600690",
       "name": "海尔智家",
+      "sector": "家用电器",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -471,6 +529,7 @@
       "code": "sh600741",
       "symbol": "600741",
       "name": "华域汽车",
+      "sector": "汽车",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -479,6 +538,7 @@
       "code": "sh600760",
       "symbol": "600760",
       "name": "中航沈飞",
+      "sector": "国防军工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -487,6 +547,7 @@
       "code": "sh600795",
       "symbol": "600795",
       "name": "国电电力",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -495,6 +556,7 @@
       "code": "sh600803",
       "symbol": "600803",
       "name": "新奥股份",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -503,6 +565,7 @@
       "code": "sh600809",
       "symbol": "600809",
       "name": "山西汾酒",
+      "sector": "食品饮料",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -511,6 +574,7 @@
       "code": "sh600875",
       "symbol": "600875",
       "name": "东方电气",
+      "sector": "电力设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -519,6 +583,7 @@
       "code": "sh600886",
       "symbol": "600886",
       "name": "国投电力",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -527,6 +592,7 @@
       "code": "sh600887",
       "symbol": "600887",
       "name": "伊利股份",
+      "sector": "食品饮料",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -535,6 +601,7 @@
       "code": "sh600893",
       "symbol": "600893",
       "name": "航发动力",
+      "sector": "国防军工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -543,6 +610,7 @@
       "code": "sh600900",
       "symbol": "600900",
       "name": "长江电力",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -551,6 +619,7 @@
       "code": "sh600905",
       "symbol": "600905",
       "name": "三峡能源",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -559,6 +628,7 @@
       "code": "sh600919",
       "symbol": "600919",
       "name": "江苏银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -567,6 +637,7 @@
       "code": "sh600926",
       "symbol": "600926",
       "name": "杭州银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -575,6 +646,7 @@
       "code": "sh600930",
       "symbol": "600930",
       "name": "华电新能",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -583,6 +655,7 @@
       "code": "sh600938",
       "symbol": "600938",
       "name": "中国海油",
+      "sector": "石油石化",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -591,6 +664,7 @@
       "code": "sh600941",
       "symbol": "600941",
       "name": "中国移动",
+      "sector": "通信",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -599,6 +673,7 @@
       "code": "sh600958",
       "symbol": "600958",
       "name": "东方证券",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -607,6 +682,7 @@
       "code": "sh600989",
       "symbol": "600989",
       "name": "宝丰能源",
+      "sector": "基础化工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -615,6 +691,7 @@
       "code": "sh600999",
       "symbol": "600999",
       "name": "招商证券",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -623,6 +700,7 @@
       "code": "sh601006",
       "symbol": "601006",
       "name": "大秦铁路",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -631,6 +709,7 @@
       "code": "sh601009",
       "symbol": "601009",
       "name": "南京银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -639,6 +718,7 @@
       "code": "sh601012",
       "symbol": "601012",
       "name": "隆基绿能",
+      "sector": "电力设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -647,6 +727,7 @@
       "code": "sh601018",
       "symbol": "601018",
       "name": "宁波港",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -655,6 +736,7 @@
       "code": "sh601066",
       "symbol": "601066",
       "name": "中信建投",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -663,6 +745,7 @@
       "code": "sh601077",
       "symbol": "601077",
       "name": "渝农商行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -671,6 +754,7 @@
       "code": "sh601088",
       "symbol": "601088",
       "name": "中国神华",
+      "sector": "煤炭",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -679,6 +763,7 @@
       "code": "sh601100",
       "symbol": "601100",
       "name": "恒立液压",
+      "sector": "机械设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -687,6 +772,7 @@
       "code": "sh601111",
       "symbol": "601111",
       "name": "中国国航",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -695,6 +781,7 @@
       "code": "sh601127",
       "symbol": "601127",
       "name": "赛力斯",
+      "sector": "汽车",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -703,6 +790,7 @@
       "code": "sh601138",
       "symbol": "601138",
       "name": "工业富联",
+      "sector": "电子",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -711,6 +799,7 @@
       "code": "sh601166",
       "symbol": "601166",
       "name": "兴业银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -719,6 +808,7 @@
       "code": "sh601168",
       "symbol": "601168",
       "name": "西部矿业",
+      "sector": "有色金属",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -727,6 +817,7 @@
       "code": "sh601169",
       "symbol": "601169",
       "name": "北京银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -735,6 +826,7 @@
       "code": "sh601186",
       "symbol": "601186",
       "name": "中国铁建",
+      "sector": "建筑装饰",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -743,6 +835,7 @@
       "code": "sh601211",
       "symbol": "601211",
       "name": "国泰海通",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -751,6 +844,7 @@
       "code": "sh601225",
       "symbol": "601225",
       "name": "陕西煤业",
+      "sector": "煤炭",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -759,6 +853,7 @@
       "code": "sh601229",
       "symbol": "601229",
       "name": "上海银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -767,6 +862,7 @@
       "code": "sh601238",
       "symbol": "601238",
       "name": "广汽集团",
+      "sector": "汽车",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -775,6 +871,7 @@
       "code": "sh601288",
       "symbol": "601288",
       "name": "农业银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -783,6 +880,7 @@
       "code": "sh601318",
       "symbol": "601318",
       "name": "中国平安",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -791,6 +889,7 @@
       "code": "sh601319",
       "symbol": "601319",
       "name": "中国人保",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -799,6 +898,7 @@
       "code": "sh601328",
       "symbol": "601328",
       "name": "交通银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -807,6 +907,7 @@
       "code": "sh601336",
       "symbol": "601336",
       "name": "新华保险",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -815,6 +916,7 @@
       "code": "sh601360",
       "symbol": "601360",
       "name": "三六零",
+      "sector": "计算机",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -823,6 +925,7 @@
       "code": "sh601377",
       "symbol": "601377",
       "name": "兴业证券",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -831,6 +934,7 @@
       "code": "sh601390",
       "symbol": "601390",
       "name": "中国中铁",
+      "sector": "建筑装饰",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -839,6 +943,7 @@
       "code": "sh601398",
       "symbol": "601398",
       "name": "工商银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -847,6 +952,7 @@
       "code": "sh601456",
       "symbol": "601456",
       "name": "国联民生",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -855,6 +961,7 @@
       "code": "sh601600",
       "symbol": "601600",
       "name": "中国铝业",
+      "sector": "有色金属",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -863,6 +970,7 @@
       "code": "sh601601",
       "symbol": "601601",
       "name": "中国太保",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -871,6 +979,7 @@
       "code": "sh601618",
       "symbol": "601618",
       "name": "中国中冶",
+      "sector": "建筑装饰",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -879,6 +988,7 @@
       "code": "sh601628",
       "symbol": "601628",
       "name": "中国人寿",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -887,6 +997,7 @@
       "code": "sh601633",
       "symbol": "601633",
       "name": "长城汽车",
+      "sector": "汽车",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -895,6 +1006,7 @@
       "code": "sh601658",
       "symbol": "601658",
       "name": "邮储银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -903,6 +1015,7 @@
       "code": "sh601668",
       "symbol": "601668",
       "name": "中国建筑",
+      "sector": "建筑装饰",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -911,6 +1024,7 @@
       "code": "sh601669",
       "symbol": "601669",
       "name": "中国电建",
+      "sector": "建筑装饰",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -919,6 +1033,7 @@
       "code": "sh601688",
       "symbol": "601688",
       "name": "华泰证券",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -927,6 +1042,7 @@
       "code": "sh601689",
       "symbol": "601689",
       "name": "拓普集团",
+      "sector": "汽车",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -935,6 +1051,7 @@
       "code": "sh601698",
       "symbol": "601698",
       "name": "中国卫通",
+      "sector": "国防军工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -943,6 +1060,7 @@
       "code": "sh601727",
       "symbol": "601727",
       "name": "上海电气",
+      "sector": "电力设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -951,6 +1069,7 @@
       "code": "sh601728",
       "symbol": "601728",
       "name": "中国电信",
+      "sector": "通信",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -959,6 +1078,7 @@
       "code": "sh601766",
       "symbol": "601766",
       "name": "中国中车",
+      "sector": "机械设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -967,6 +1087,7 @@
       "code": "sh601788",
       "symbol": "601788",
       "name": "光大证券",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -975,6 +1096,7 @@
       "code": "sh601800",
       "symbol": "601800",
       "name": "中国交建",
+      "sector": "建筑装饰",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -983,6 +1105,7 @@
       "code": "sh601816",
       "symbol": "601816",
       "name": "京沪高铁",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -991,6 +1114,7 @@
       "code": "sh601818",
       "symbol": "601818",
       "name": "光大银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -999,6 +1123,7 @@
       "code": "sh601825",
       "symbol": "601825",
       "name": "沪农商行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1007,6 +1132,7 @@
       "code": "sh601838",
       "symbol": "601838",
       "name": "成都银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1015,6 +1141,7 @@
       "code": "sh601857",
       "symbol": "601857",
       "name": "中国石油",
+      "sector": "石油石化",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1023,6 +1150,7 @@
       "code": "sh601868",
       "symbol": "601868",
       "name": "中国能建",
+      "sector": "建筑装饰",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1031,6 +1159,7 @@
       "code": "sh601869",
       "symbol": "601869",
       "name": "长飞光纤",
+      "sector": "通信",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1039,6 +1168,7 @@
       "code": "sh601872",
       "symbol": "601872",
       "name": "招商轮船",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1047,6 +1177,7 @@
       "code": "sh601877",
       "symbol": "601877",
       "name": "正泰电器",
+      "sector": "电力设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1055,6 +1186,7 @@
       "code": "sh601881",
       "symbol": "601881",
       "name": "中国银河",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1063,6 +1195,7 @@
       "code": "sh601888",
       "symbol": "601888",
       "name": "中国中免",
+      "sector": "商贸零售",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1071,6 +1204,7 @@
       "code": "sh601898",
       "symbol": "601898",
       "name": "中煤能源",
+      "sector": "煤炭",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1079,6 +1213,7 @@
       "code": "sh601899",
       "symbol": "601899",
       "name": "紫金矿业",
+      "sector": "有色金属",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1087,6 +1222,7 @@
       "code": "sh601901",
       "symbol": "601901",
       "name": "方正证券",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1095,6 +1231,7 @@
       "code": "sh601916",
       "symbol": "601916",
       "name": "浙商银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1103,6 +1240,7 @@
       "code": "sh601919",
       "symbol": "601919",
       "name": "中远海控",
+      "sector": "交通运输",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1111,6 +1249,7 @@
       "code": "sh601939",
       "symbol": "601939",
       "name": "建设银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1119,6 +1258,7 @@
       "code": "sh601985",
       "symbol": "601985",
       "name": "中国核电",
+      "sector": "公用事业",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1127,6 +1267,7 @@
       "code": "sh601988",
       "symbol": "601988",
       "name": "中国银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1135,6 +1276,7 @@
       "code": "sh601995",
       "symbol": "601995",
       "name": "中金公司",
+      "sector": "非银金融",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1143,6 +1285,7 @@
       "code": "sh601998",
       "symbol": "601998",
       "name": "中信银行",
+      "sector": "银行",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1151,6 +1294,7 @@
       "code": "sh603019",
       "symbol": "603019",
       "name": "中科曙光",
+      "sector": "计算机",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1159,6 +1303,7 @@
       "code": "sh603228",
       "symbol": "603228",
       "name": "景旺电子",
+      "sector": "电子",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1167,6 +1312,7 @@
       "code": "sh603256",
       "symbol": "603256",
       "name": "宏和科技",
+      "sector": "建筑材料",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1175,6 +1321,7 @@
       "code": "sh603259",
       "symbol": "603259",
       "name": "药明康德",
+      "sector": "医药生物",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1183,6 +1330,7 @@
       "code": "sh603260",
       "symbol": "603260",
       "name": "合盛硅业",
+      "sector": "基础化工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1191,6 +1339,7 @@
       "code": "sh603268",
       "symbol": "603268",
       "name": "恒力重工",
+      "sector": "国防军工",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1199,6 +1348,7 @@
       "code": "sh603288",
       "symbol": "603288",
       "name": "海天味业",
+      "sector": "食品饮料",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1207,6 +1357,7 @@
       "code": "sh603296",
       "symbol": "603296",
       "name": "华勤技术",
+      "sector": "电子",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1215,6 +1366,7 @@
       "code": "sh603501",
       "symbol": "603501",
       "name": "豪威集团",
+      "sector": "电子",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1223,6 +1375,7 @@
       "code": "sh603799",
       "symbol": "603799",
       "name": "华友钴业",
+      "sector": "有色金属",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1231,6 +1384,7 @@
       "code": "sh603893",
       "symbol": "603893",
       "name": "瑞芯微",
+      "sector": "电子",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1239,6 +1393,7 @@
       "code": "sh603986",
       "symbol": "603986",
       "name": "兆易创新",
+      "sector": "电子",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1247,6 +1402,7 @@
       "code": "sh603993",
       "symbol": "603993",
       "name": "洛阳钼业",
+      "sector": "有色金属",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1255,6 +1411,7 @@
       "code": "sh605117",
       "symbol": "605117",
       "name": "德业股份",
+      "sector": "电力设备",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1263,6 +1420,7 @@
       "code": "sh605499",
       "symbol": "605499",
       "name": "东鹏饮料",
+      "sector": "食品饮料",
       "board": "沪市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1271,6 +1429,7 @@
       "code": "sh688008",
       "symbol": "688008",
       "name": "澜起科技",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1279,6 +1438,7 @@
       "code": "sh688012",
       "symbol": "688012",
       "name": "中微公司",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1287,6 +1447,7 @@
       "code": "sh688036",
       "symbol": "688036",
       "name": "传音控股",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1295,6 +1456,7 @@
       "code": "sh688041",
       "symbol": "688041",
       "name": "海光信息",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1303,6 +1465,7 @@
       "code": "sh688047",
       "symbol": "688047",
       "name": "龙芯中科",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1311,6 +1474,7 @@
       "code": "sh688072",
       "symbol": "688072",
       "name": "拓荆科技",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1319,6 +1483,7 @@
       "code": "sh688082",
       "symbol": "688082",
       "name": "盛美上海",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1327,6 +1492,7 @@
       "code": "sh688111",
       "symbol": "688111",
       "name": "金山办公",
+      "sector": "计算机",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1335,6 +1501,7 @@
       "code": "sh688120",
       "symbol": "688120",
       "name": "华海清科",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1343,6 +1510,7 @@
       "code": "sh688126",
       "symbol": "688126",
       "name": "沪硅产业",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1351,6 +1519,7 @@
       "code": "sh688183",
       "symbol": "688183",
       "name": "生益电子",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1359,6 +1528,7 @@
       "code": "sh688223",
       "symbol": "688223",
       "name": "晶科能源",
+      "sector": "电力设备",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1367,6 +1537,7 @@
       "code": "sh688249",
       "symbol": "688249",
       "name": "晶合集成",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1375,6 +1546,7 @@
       "code": "sh688256",
       "symbol": "688256",
       "name": "寒武纪",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1383,6 +1555,7 @@
       "code": "sh688271",
       "symbol": "688271",
       "name": "联影医疗",
+      "sector": "医药生物",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1391,6 +1564,7 @@
       "code": "sh688347",
       "symbol": "688347",
       "name": "华虹宏力",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1399,6 +1573,7 @@
       "code": "sh688361",
       "symbol": "688361",
       "name": "中科飞测",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1407,6 +1582,7 @@
       "code": "sh688396",
       "symbol": "688396",
       "name": "华润微",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1415,6 +1591,7 @@
       "code": "sh688498",
       "symbol": "688498",
       "name": "源杰科技",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1423,6 +1600,7 @@
       "code": "sh688506",
       "symbol": "688506",
       "name": "百利天恒",
+      "sector": "医药生物",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1431,6 +1609,7 @@
       "code": "sh688521",
       "symbol": "688521",
       "name": "芯原股份",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1439,6 +1618,7 @@
       "code": "sh688525",
       "symbol": "688525",
       "name": "佰维存储",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1447,6 +1627,7 @@
       "code": "sh688702",
       "symbol": "688702",
       "name": "盛科通信",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1455,6 +1636,7 @@
       "code": "sh688729",
       "symbol": "688729",
       "name": "屹唐股份",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1463,6 +1645,7 @@
       "code": "sh688783",
       "symbol": "688783",
       "name": "西安奕材",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1471,6 +1654,7 @@
       "code": "sh688981",
       "symbol": "688981",
       "name": "中芯国际",
+      "sector": "电子",
       "board": "科创板",
       "min_lot": 200,
       "limit_pct": 20
@@ -1479,6 +1663,7 @@
       "code": "sz000001",
       "symbol": "000001",
       "name": "平安银行",
+      "sector": "银行",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1487,6 +1672,7 @@
       "code": "sz000063",
       "symbol": "000063",
       "name": "中兴通讯",
+      "sector": "通信",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1495,6 +1681,7 @@
       "code": "sz000100",
       "symbol": "000100",
       "name": "TCL科技",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1503,6 +1690,7 @@
       "code": "sz000157",
       "symbol": "000157",
       "name": "中联重科",
+      "sector": "机械设备",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1511,6 +1699,7 @@
       "code": "sz000166",
       "symbol": "000166",
       "name": "申万宏源",
+      "sector": "非银金融",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1519,6 +1708,7 @@
       "code": "sz000301",
       "symbol": "000301",
       "name": "东方盛虹",
+      "sector": "石油石化",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1527,6 +1717,7 @@
       "code": "sz000333",
       "symbol": "000333",
       "name": "美的集团",
+      "sector": "家用电器",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1535,6 +1726,7 @@
       "code": "sz000338",
       "symbol": "000338",
       "name": "潍柴动力",
+      "sector": "汽车",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1543,6 +1735,7 @@
       "code": "sz000408",
       "symbol": "000408",
       "name": "藏格矿业",
+      "sector": "基础化工",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1551,6 +1744,7 @@
       "code": "sz000425",
       "symbol": "000425",
       "name": "徐工机械",
+      "sector": "机械设备",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1559,6 +1753,7 @@
       "code": "sz000538",
       "symbol": "000538",
       "name": "云南白药",
+      "sector": "医药生物",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1567,6 +1762,7 @@
       "code": "sz000568",
       "symbol": "000568",
       "name": "泸州老窖",
+      "sector": "食品饮料",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1575,6 +1771,7 @@
       "code": "sz000617",
       "symbol": "000617",
       "name": "中油资本",
+      "sector": "非银金融",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1583,6 +1780,7 @@
       "code": "sz000625",
       "symbol": "000625",
       "name": "长安汽车",
+      "sector": "汽车",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1591,6 +1789,7 @@
       "code": "sz000630",
       "symbol": "000630",
       "name": "铜陵有色",
+      "sector": "有色金属",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1599,6 +1798,7 @@
       "code": "sz000651",
       "symbol": "000651",
       "name": "格力电器",
+      "sector": "家用电器",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1607,6 +1807,7 @@
       "code": "sz000657",
       "symbol": "000657",
       "name": "中钨高新",
+      "sector": "有色金属",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1615,6 +1816,7 @@
       "code": "sz000708",
       "symbol": "000708",
       "name": "中信特钢",
+      "sector": "钢铁",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1623,6 +1825,7 @@
       "code": "sz000725",
       "symbol": "000725",
       "name": "京东方A",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1631,6 +1834,7 @@
       "code": "sz000768",
       "symbol": "000768",
       "name": "中航西飞",
+      "sector": "国防军工",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1639,6 +1843,7 @@
       "code": "sz000776",
       "symbol": "000776",
       "name": "广发证券",
+      "sector": "非银金融",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1647,6 +1852,7 @@
       "code": "sz000792",
       "symbol": "000792",
       "name": "盐湖股份",
+      "sector": "基础化工",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1655,6 +1861,7 @@
       "code": "sz000807",
       "symbol": "000807",
       "name": "云铝股份",
+      "sector": "有色金属",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1663,6 +1870,7 @@
       "code": "sz000858",
       "symbol": "000858",
       "name": "五 粮 液",
+      "sector": "食品饮料",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1671,6 +1879,7 @@
       "code": "sz000895",
       "symbol": "000895",
       "name": "双汇发展",
+      "sector": "食品饮料",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1679,6 +1888,7 @@
       "code": "sz000938",
       "symbol": "000938",
       "name": "紫光股份",
+      "sector": "计算机",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1687,6 +1897,7 @@
       "code": "sz000958",
       "symbol": "000958",
       "name": "电投产融",
+      "sector": "公用事业",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1695,6 +1906,7 @@
       "code": "sz000963",
       "symbol": "000963",
       "name": "华东医药",
+      "sector": "医药生物",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1703,6 +1915,7 @@
       "code": "sz000975",
       "symbol": "000975",
       "name": "山金国际",
+      "sector": "有色金属",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1711,6 +1924,7 @@
       "code": "sz000977",
       "symbol": "000977",
       "name": "浪潮信息",
+      "sector": "计算机",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1719,6 +1933,7 @@
       "code": "sz000988",
       "symbol": "000988",
       "name": "华工科技",
+      "sector": "机械设备",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1727,6 +1942,7 @@
       "code": "sz001248",
       "symbol": "001248",
       "name": "华润新能源",
+      "sector": "公用事业",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1735,6 +1951,7 @@
       "code": "sz001280",
       "symbol": "001280",
       "name": "中国铀业",
+      "sector": "有色金属",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1743,6 +1960,7 @@
       "code": "sz001309",
       "symbol": "001309",
       "name": "德明利",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1751,6 +1969,7 @@
       "code": "sz001399",
       "symbol": "001399",
       "name": "惠科股份",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1759,6 +1978,7 @@
       "code": "sz001965",
       "symbol": "001965",
       "name": "招商公路",
+      "sector": "交通运输",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1767,6 +1987,7 @@
       "code": "sz001979",
       "symbol": "001979",
       "name": "招商蛇口",
+      "sector": "房地产",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1775,6 +1996,7 @@
       "code": "sz002001",
       "symbol": "002001",
       "name": "新和成",
+      "sector": "基础化工",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1783,6 +2005,7 @@
       "code": "sz002008",
       "symbol": "002008",
       "name": "大族激光",
+      "sector": "机械设备",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1791,6 +2014,7 @@
       "code": "sz002027",
       "symbol": "002027",
       "name": "分众传媒",
+      "sector": "传媒",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1799,6 +2023,7 @@
       "code": "sz002028",
       "symbol": "002028",
       "name": "思源电气",
+      "sector": "电力设备",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1807,6 +2032,7 @@
       "code": "sz002049",
       "symbol": "002049",
       "name": "紫光国微",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1815,6 +2041,7 @@
       "code": "sz002050",
       "symbol": "002050",
       "name": "三花智控",
+      "sector": "家用电器",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1823,6 +2050,7 @@
       "code": "sz002074",
       "symbol": "002074",
       "name": "国轩高科",
+      "sector": "电力设备",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1831,6 +2059,7 @@
       "code": "sz002080",
       "symbol": "002080",
       "name": "中材科技",
+      "sector": "建筑材料",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1839,6 +2068,7 @@
       "code": "sz002128",
       "symbol": "002128",
       "name": "电投能源",
+      "sector": "煤炭",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1847,6 +2077,7 @@
       "code": "sz002142",
       "symbol": "002142",
       "name": "宁波银行",
+      "sector": "银行",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1855,6 +2086,7 @@
       "code": "sz002156",
       "symbol": "002156",
       "name": "通富微电",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1863,6 +2095,7 @@
       "code": "sz002179",
       "symbol": "002179",
       "name": "中航光电",
+      "sector": "国防军工",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1871,6 +2104,7 @@
       "code": "sz002202",
       "symbol": "002202",
       "name": "金风科技",
+      "sector": "电力设备",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1879,6 +2113,7 @@
       "code": "sz002230",
       "symbol": "002230",
       "name": "科大讯飞",
+      "sector": "计算机",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1887,6 +2122,7 @@
       "code": "sz002236",
       "symbol": "002236",
       "name": "大华股份",
+      "sector": "计算机",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1895,6 +2131,7 @@
       "code": "sz002241",
       "symbol": "002241",
       "name": "歌尔股份",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1903,6 +2140,7 @@
       "code": "sz002281",
       "symbol": "002281",
       "name": "光迅科技",
+      "sector": "通信",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1911,6 +2149,7 @@
       "code": "sz002294",
       "symbol": "002294",
       "name": "信立泰",
+      "sector": "医药生物",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1919,6 +2158,7 @@
       "code": "sz002304",
       "symbol": "002304",
       "name": "洋河股份",
+      "sector": "食品饮料",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1927,6 +2167,7 @@
       "code": "sz002311",
       "symbol": "002311",
       "name": "海大集团",
+      "sector": "农林牧渔",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1935,6 +2176,7 @@
       "code": "sz002352",
       "symbol": "002352",
       "name": "顺丰控股",
+      "sector": "交通运输",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1943,6 +2185,7 @@
       "code": "sz002353",
       "symbol": "002353",
       "name": "杰瑞股份",
+      "sector": "机械设备",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1951,6 +2194,7 @@
       "code": "sz002371",
       "symbol": "002371",
       "name": "北方华创",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1959,6 +2203,7 @@
       "code": "sz002379",
       "symbol": "002379",
       "name": "宏桥控股",
+      "sector": "有色金属",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1967,6 +2212,7 @@
       "code": "sz002384",
       "symbol": "002384",
       "name": "东山精密",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1975,6 +2221,7 @@
       "code": "sz002415",
       "symbol": "002415",
       "name": "海康威视",
+      "sector": "计算机",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1983,6 +2230,7 @@
       "code": "sz002422",
       "symbol": "002422",
       "name": "科伦药业",
+      "sector": "医药生物",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1991,6 +2239,7 @@
       "code": "sz002460",
       "symbol": "002460",
       "name": "赣锋锂业",
+      "sector": "有色金属",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -1999,6 +2248,7 @@
       "code": "sz002463",
       "symbol": "002463",
       "name": "沪电股份",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2007,6 +2257,7 @@
       "code": "sz002466",
       "symbol": "002466",
       "name": "天齐锂业",
+      "sector": "有色金属",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2015,6 +2266,7 @@
       "code": "sz002475",
       "symbol": "002475",
       "name": "立讯精密",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2023,6 +2275,7 @@
       "code": "sz002493",
       "symbol": "002493",
       "name": "荣盛石化",
+      "sector": "石油石化",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2031,6 +2284,7 @@
       "code": "sz002532",
       "symbol": "002532",
       "name": "天山铝业",
+      "sector": "有色金属",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2039,6 +2293,7 @@
       "code": "sz002558",
       "symbol": "002558",
       "name": "巨人网络",
+      "sector": "传媒",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2047,6 +2302,7 @@
       "code": "sz002594",
       "symbol": "002594",
       "name": "比亚迪",
+      "sector": "汽车",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2055,6 +2311,7 @@
       "code": "sz002600",
       "symbol": "002600",
       "name": "领益智造",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2063,6 +2320,7 @@
       "code": "sz002602",
       "symbol": "002602",
       "name": "世纪华通",
+      "sector": "传媒",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2071,6 +2329,7 @@
       "code": "sz002625",
       "symbol": "002625",
       "name": "光启技术",
+      "sector": "国防军工",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2079,6 +2338,7 @@
       "code": "sz002648",
       "symbol": "002648",
       "name": "卫星化学",
+      "sector": "基础化工",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2087,6 +2347,7 @@
       "code": "sz002709",
       "symbol": "002709",
       "name": "天赐材料",
+      "sector": "电力设备",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2095,6 +2356,7 @@
       "code": "sz002714",
       "symbol": "002714",
       "name": "牧原股份",
+      "sector": "农林牧渔",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2103,6 +2365,7 @@
       "code": "sz002736",
       "symbol": "002736",
       "name": "国信证券",
+      "sector": "非银金融",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2111,6 +2374,7 @@
       "code": "sz002837",
       "symbol": "002837",
       "name": "英维克",
+      "sector": "机械设备",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2119,6 +2383,7 @@
       "code": "sz002916",
       "symbol": "002916",
       "name": "深南电路",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2127,6 +2392,7 @@
       "code": "sz002920",
       "symbol": "002920",
       "name": "德赛西威",
+      "sector": "计算机",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2135,6 +2401,7 @@
       "code": "sz002938",
       "symbol": "002938",
       "name": "鹏鼎控股",
+      "sector": "电子",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2143,6 +2410,7 @@
       "code": "sz003816",
       "symbol": "003816",
       "name": "中国广核",
+      "sector": "公用事业",
       "board": "深市主板",
       "min_lot": 100,
       "limit_pct": 10
@@ -2151,6 +2419,7 @@
       "code": "sz300014",
       "symbol": "300014",
       "name": "亿纬锂能",
+      "sector": "电力设备",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2159,6 +2428,7 @@
       "code": "sz300015",
       "symbol": "300015",
       "name": "爱尔眼科",
+      "sector": "医药生物",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2167,6 +2437,7 @@
       "code": "sz300033",
       "symbol": "300033",
       "name": "同花顺",
+      "sector": "计算机",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2175,6 +2446,7 @@
       "code": "sz300059",
       "symbol": "300059",
       "name": "东方财富",
+      "sector": "非银金融",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2183,6 +2455,7 @@
       "code": "sz300124",
       "symbol": "300124",
       "name": "汇川技术",
+      "sector": "机械设备",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2191,6 +2464,7 @@
       "code": "sz300274",
       "symbol": "300274",
       "name": "阳光电源",
+      "sector": "电力设备",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2199,6 +2473,7 @@
       "code": "sz300308",
       "symbol": "300308",
       "name": "中际旭创",
+      "sector": "通信",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2207,6 +2482,7 @@
       "code": "sz300316",
       "symbol": "300316",
       "name": "晶盛机电",
+      "sector": "电力设备",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2215,6 +2491,7 @@
       "code": "sz300394",
       "symbol": "300394",
       "name": "天孚通信",
+      "sector": "通信",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2223,6 +2500,7 @@
       "code": "sz300408",
       "symbol": "300408",
       "name": "三环集团",
+      "sector": "电子",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2231,6 +2509,7 @@
       "code": "sz300418",
       "symbol": "300418",
       "name": "昆仑万维",
+      "sector": "传媒",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2239,6 +2518,7 @@
       "code": "sz300433",
       "symbol": "300433",
       "name": "蓝思科技",
+      "sector": "电子",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2247,6 +2527,7 @@
       "code": "sz300442",
       "symbol": "300442",
       "name": "润泽科技",
+      "sector": "通信",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2255,6 +2536,7 @@
       "code": "sz300450",
       "symbol": "300450",
       "name": "先导智能",
+      "sector": "电力设备",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2263,6 +2545,7 @@
       "code": "sz300476",
       "symbol": "300476",
       "name": "胜宏科技",
+      "sector": "电子",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2271,6 +2554,7 @@
       "code": "sz300498",
       "symbol": "300498",
       "name": "温氏股份",
+      "sector": "农林牧渔",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2279,6 +2563,7 @@
       "code": "sz300502",
       "symbol": "300502",
       "name": "新易盛",
+      "sector": "通信",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2287,6 +2572,7 @@
       "code": "sz300604",
       "symbol": "300604",
       "name": "长川科技",
+      "sector": "电子",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2295,6 +2581,7 @@
       "code": "sz300661",
       "symbol": "300661",
       "name": "圣邦股份",
+      "sector": "电子",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2303,6 +2590,7 @@
       "code": "sz300750",
       "symbol": "300750",
       "name": "宁德时代",
+      "sector": "电力设备",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2311,6 +2599,7 @@
       "code": "sz300760",
       "symbol": "300760",
       "name": "迈瑞医疗",
+      "sector": "医药生物",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2319,6 +2608,7 @@
       "code": "sz300803",
       "symbol": "300803",
       "name": "指南针",
+      "sector": "计算机",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2327,6 +2617,7 @@
       "code": "sz300857",
       "symbol": "300857",
       "name": "协创数据",
+      "sector": "电子",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2335,6 +2626,7 @@
       "code": "sz300866",
       "symbol": "300866",
       "name": "安克创新",
+      "sector": "电子",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2343,6 +2635,7 @@
       "code": "sz300999",
       "symbol": "300999",
       "name": "金龙鱼",
+      "sector": "农林牧渔",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2351,6 +2644,7 @@
       "code": "sz301165",
       "symbol": "301165",
       "name": "锐捷网络",
+      "sector": "通信",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2359,6 +2653,7 @@
       "code": "sz301200",
       "symbol": "301200",
       "name": "大族数控",
+      "sector": "机械设备",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2367,6 +2662,7 @@
       "code": "sz301269",
       "symbol": "301269",
       "name": "华大九天",
+      "sector": "计算机",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2375,6 +2671,7 @@
       "code": "sz301308",
       "symbol": "301308",
       "name": "江波龙",
+      "sector": "电子",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2383,6 +2680,7 @@
       "code": "sz301377",
       "symbol": "301377",
       "name": "鼎泰高科",
+      "sector": "机械设备",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2391,6 +2689,7 @@
       "code": "sz301526",
       "symbol": "301526",
       "name": "国际复材",
+      "sector": "建筑材料",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20
@@ -2399,6 +2698,7 @@
       "code": "sz302132",
       "symbol": "302132",
       "name": "中航成飞",
+      "sector": "国防军工",
       "board": "创业板",
       "min_lot": 100,
       "limit_pct": 20

@@ -7,7 +7,7 @@
 2. 高性能：仅加载 持仓 ∪ 昨日计划挂单 ∪ sh000300，无需重算 336 只全池。
 3. 零前视 1R 保护：
    - 先用上一日收盘生效的 stop 检查当日 low 是否触发止损；
-   - 未触发止损的情况下，再用当日 high 更新 highest 并检查是否触发 1R 保护（抬高至 cost * 1.003，次日生效）。
+   - 未触发止损的情况下，再用当日 high 更新 highest 并检查是否触发 1R 保护（抬高至 cost * 1.004，次日生效）。
 4. A 股真实撮合约束：
    - 最多同时持仓 MAX_POSITIONS = 5 只，单只上限 = 当前净值 * 20%（配合 plan_gen 的 HS300<MA60 0.5x 软缩放）；
    - 科创板（sh688xxx）最小买入单位 200 股，其余 100 股；
@@ -69,6 +69,28 @@ def calc_buy_fee(gross: float, trade_date: str | None = None) -> float:
 
 def calc_sell_fee(gross: float, trade_date: str | None = None) -> float:
     return max(5.0, gross * 0.0003) + gross * _stamp_rate(trade_date) + gross * _transfer_rate(trade_date)
+
+
+def limit_down_price(prev_close: float | None, limit_pct: float) -> float | None:
+    """Theoretical limit-down price for the day (None when prev_close is unavailable)."""
+    if prev_close is None or prev_close <= 0:
+        return None
+    return round(float(prev_close) * (1.0 - float(limit_pct) / 100.0), 2)
+
+
+def calc_stop_fill(
+    open_px: float,
+    stop_px: float,
+    stop_slip: float,
+    prev_close: float | None = None,
+    limit_pct: float = 10.0,
+) -> float:
+    """Stop-loss fill price with theoretical limit-down floor (V62-ENG-02 P0)."""
+    fill = min(float(open_px), float(stop_px)) * (1.0 - stop_slip)
+    floor_px = limit_down_price(prev_close, limit_pct)
+    if floor_px is not None:
+        fill = max(fill, floor_px)
+    return round(fill, 3)
 
 
 def is_bar_tradable(r: dict[str, Any]) -> bool:
@@ -187,6 +209,18 @@ def _get_meta(code: str, uni: dict[str, Any], pos: dict[str, Any] | None = None)
         "pool_tag": (pos or {}).get("pool_tag", "LEGACY"),
         "sector": (pos or {}).get("sector", ""),
     }
+
+
+def backfill_position_sectors(a: dict[str, Any], uni: dict[str, Any]) -> None:
+    """Backfill legacy positions missing sector from the universe config (V62-ENG-02 P0)."""
+    for code, pos in (a.get("positions") or {}).items():
+        if not isinstance(pos, dict):
+            continue
+        if str(pos.get("sector") or "").strip():
+            continue
+        sector = str((uni.get(code) or {}).get("sector") or "").strip()
+        if sector:
+            pos["sector"] = sector
 
 
 def _apply_qfq_adjustments(
@@ -341,6 +375,7 @@ def _run_one_day(
             a = json.load(fp)
         _strip_trades_for_date(today)
 
+    backfill_position_sectors(a, uni)
     already_processed = (a.get("last_date") == today) and (not force)
 
     # FIX-05: abort without advancing last_date if any held/planned symbol failed today's update
@@ -454,7 +489,7 @@ def _run_one_day(
                 elif t == "limit_sell" and r["h"] >= o["price"]:
                     fill = max(r["o"], o["price"]) * (1.0 - slip)
                 elif t == "stop_loss" and r["l"] <= o["price"]:
-                    fill = min(r["o"], o["price"]) * (1.0 - stop_slip)
+                    fill = calc_stop_fill(r["o"], o["price"], stop_slip, prev_close, meta["limit_pct"])
                 elif t == "close_sell":
                     fill = r["c"] * (1.0 - slip)
                 if fill is None or fill <= 0:
@@ -469,7 +504,11 @@ def _run_one_day(
                         continue
                     sector = str(meta.get("sector") or "")
                     if sector:
-                        sec_cnt = sum(1 for p in a["positions"].values() if str(p.get("sector") or "") == sector)
+                        sec_cnt = sum(
+                            1
+                            for held_code, held_pos in a["positions"].items()
+                            if str(_get_meta(held_code, uni, held_pos).get("sector") or "") == sector
+                        )
                         if sec_cnt >= MAX_PER_SECTOR:
                             continue
                     buy_timing = "open" if (t == "open_buy" or r["o"] <= o["price"]) else "any"
@@ -609,14 +648,69 @@ def _run_one_day(
                 hi_ref = r["c"] if pos.get("intraday_entry") else r["h"]
                 pos["highest"] = round(max(float(pos.get("highest", pos["cost"])), hi_ref), 4)
                 continue
+            # pending_exit blocked at the open (e.g. limit-down): do not skip the rest of the day.
+            # Allow an intraday stop-loss if the board reopens, and a close-price fallback when
+            # the close is not limit-down. Never arm new 1R protection for a pending exit.
             if pos.get("pending_exit"):
+                pe = str(pos.get("pending_exit"))
+                stop_active = pos.get("stop")
+                if (
+                    stop_active
+                    and r["l"] <= stop_active
+                    and not is_limit_blocked(r, meta["limit_pct"], "sell", timing="intraday", prev_close=prev_close)
+                ):
+                    sh = pos["shares"]
+                    fill = calc_stop_fill(r["o"], stop_active, stop_slip, prev_close, meta["limit_pct"])
+                    settle_px = fill / qf
+                    gross = sh * settle_px
+                    fee = calc_sell_fee(gross, today)
+                    net_proceeds = gross - fee
+                    cost_basis = (pos["cost"] / qf) * sh
+                    pnl = net_proceeds - (cost_basis + pos.get("entry_fee", 0.0))
+                    a["cash"] += net_proceeds
+                    executed.append({
+                        "date": today, "code": code, "name": meta["name"], "side": "sell",
+                        "shares": sh, "price": round(settle_px, 3), "gross": round(gross, 2),
+                        "fee": round(fee, 2), "amount": round(net_proceeds, 2),
+                        "pnl": round(pnl, 2),
+                        "note": ("止损单触发(1R保本)" if pos.get("protected_1r") else "止损单触发") + "·pending_exit跌停开板",
+                        "type": "stop_loss",
+                    })
+                    _update_consec(pnl)
+                    del a["positions"][code]
+                    continue
+                if not is_limit_blocked(r, meta["limit_pct"], "sell", timing="close", prev_close=prev_close):
+                    sh = pos["shares"]
+                    fill = r["c"] * (1.0 - slip)
+                    settle_px = fill / qf
+                    gross = sh * settle_px
+                    fee = calc_sell_fee(gross, today)
+                    net_proceeds = gross - fee
+                    cost_basis = (pos["cost"] / qf) * sh
+                    pnl = net_proceeds - (cost_basis + pos.get("entry_fee", 0.0))
+                    a["cash"] += net_proceeds
+                    note_txt = (
+                        f"自适应持有到期({pos.get('hold', 12)}日)·开盘跌停收盘兜底"
+                        if pe == "TIME_EXPIRY"
+                        else f"{pe}·开盘未成交收盘兜底"
+                    )
+                    executed.append({
+                        "date": today, "code": code, "name": meta["name"], "side": "sell",
+                        "shares": sh, "price": round(settle_px, 3), "gross": round(gross, 2),
+                        "fee": round(fee, 2), "amount": round(net_proceeds, 2),
+                        "pnl": round(pnl, 2), "note": note_txt,
+                        "type": "close_sell",
+                    })
+                    _update_consec(pnl)
+                    del a["positions"][code]
+                    continue
                 continue
 
             # (a) First check stop-loss active at start of day (from prior close)
             stop_active = pos.get("stop")
             if stop_active and r["l"] <= stop_active and not is_limit_blocked(r, meta["limit_pct"], "sell", timing="intraday", prev_close=prev_close):
                 sh = pos["shares"]
-                fill = min(r["o"], stop_active) * (1.0 - stop_slip)
+                fill = calc_stop_fill(r["o"], stop_active, stop_slip, prev_close, meta["limit_pct"])
                 settle_px = fill / qf
                 gross = sh * settle_px
                 fee = calc_sell_fee(gross, today)
