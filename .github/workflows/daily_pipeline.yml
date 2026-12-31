@@ -65,6 +65,12 @@ jobs:
         continue-on-error: true
         run: python src/wyckoff/intraday_audit.py
 
+      - name: Run Wyckoff v6.2 Shadow Signal Book
+        id: shadow_book
+        if: steps.trading_day.outputs.is_trading_day == 'true'
+        continue-on-error: true
+        run: python src/wyckoff/shadow_book.py
+
       - name: Run High-Dividend Tech Valuation Monitor
         id: watchlist
         if: steps.trading_day.outputs.is_trading_day == 'true'
@@ -138,6 +144,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/ docs/data/
+          if [ -d data/wyckoff/paper_shadow ]; then
+            git add data/wyckoff/paper_shadow/
+          fi
           if git diff --cached --quiet; then
             echo "No changes to commit."
             exit 0
