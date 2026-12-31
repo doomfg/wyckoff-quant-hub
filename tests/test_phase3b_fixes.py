@@ -105,6 +105,8 @@ class TestPhase3BFixes(unittest.TestCase):
 
     # ---------- FIX-46: pos_yrs == 0 fails gate, missing fields mark data_incomplete, eff_growth=None -> 40 ----------
     def test_fix46_zero_profit_years_and_incomplete_data_flag(self) -> None:
+        # Keep this synthetic test year-independent: with empty annual data use_yr falls back to sh_today().year.
+        current_year = screen.sh_today().year
         scores = screen.compute_scores(
             dist_pct=0.0, typ="半导体", peg=None, div_yield_pct=None, target_div_yield_pct=2.0,
             positive_profit_years=0, min_positive_years=3, roe_pct=None, min_roe_pct=10.0,
@@ -128,10 +130,10 @@ class TestPhase3BFixes(unittest.TestCase):
             refi_info={"ok": False},
             wyckoff=None,
             rules=screen.DEFAULT_RULES,
-            ovr_year=2026,
+            ovr_year=current_year,
             ovr_vals={"688001": 5.0},
             status="active",
-            ref_date_str="2026-12-29",
+            ref_date_str=screen.sh_today_str(),
         )
         self.assertIsNotNone(row)
         self.assertFalse(row["gate_pass"])
