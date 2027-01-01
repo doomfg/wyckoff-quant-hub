@@ -1,9 +1,10 @@
 {
-  "generated_at": "2027-01-01 02:46:37",
+  "generated_at": "2027-01-02 01:42:35",
   "timezone": "Asia/Shanghai",
   "wyckoff_version": "v6",
   "dates": {
     "all": [
+      "2027-01-02",
       "2027-01-01",
       "2026-12-31",
       "2026-12-30",
@@ -69,6 +70,7 @@
       "2026-12-17"
     ],
     "liquidity": [
+      "2027-01-02",
       "2027-01-01",
       "2026-12-31",
       "2026-12-30",
@@ -79,11 +81,11 @@
     "bottom": "2026-12-31",
     "watchlist": "2026-12-31",
     "wyckoff": "2026-12-31",
-    "liquidity": "2027-01-01"
+    "liquidity": "2027-01-02"
   },
   "data_health": {
     "market_canonical_date": "2026-12-31",
-    "market_updated_at": "2027-01-01 02:45:58",
+    "market_updated_at": "2027-01-02 01:41:58",
     "market_total": 337,
     "market_stale_count": 0,
     "market_failed_count": 0,
