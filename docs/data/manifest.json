@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-02 01:42:35",
+  "generated_at": "2027-01-02 02:53:38",
   "timezone": "Asia/Shanghai",
   "wyckoff_version": "v6",
   "dates": {
@@ -85,7 +85,7 @@
   },
   "data_health": {
     "market_canonical_date": "2026-12-31",
-    "market_updated_at": "2027-01-02 01:41:58",
+    "market_updated_at": "2027-01-02 02:52:59",
     "market_total": 337,
     "market_stale_count": 0,
     "market_failed_count": 0,
